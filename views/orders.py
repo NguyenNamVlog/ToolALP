@@ -81,8 +81,20 @@ def _filter_bar(orders):
     return [o for o in orders if keep(o)]
 
 
+def _request_clear_selection():
+    """Đánh dấu xóa lựa chọn dòng ở lần chạy kế tiếp.
+
+    Sau khi duyệt/xóa/thu tiền, đơn rời khỏi tab cũ nên chỉ số dòng đã chọn
+    có thể vượt quá danh sách mới và gây IndexError nếu giữ nguyên.
+    """
+    st.session_state["clear_ord_selection"] = True
+
+
 def render(ctx):
     st.header("🏭 Quy Trình Sản Xuất")
+    if st.session_state.pop("clear_ord_selection", False):
+        for status in ORDER_STATUSES:
+            st.session_state.pop(f"ord_table_{status}", None)
     orders = db.fetch_orders()
     if not orders:
         st.info("Chưa có đơn hàng nào. Hãy tạo báo giá đầu tiên ở mục Tạo báo giá.")
@@ -92,7 +104,6 @@ def render(ctx):
     by_status = {s: [o for o in filtered if o.get("status") == s] for s in ORDER_STATUSES}
 
     tabs = st.tabs([f"{TAB_LABELS[s]} ({len(by_status[s])})" for s in ORDER_STATUSES])
-    selected = None
     for tab, status in zip(tabs, ORDER_STATUSES):
         with tab:
             group = by_status[status]
@@ -107,8 +118,8 @@ def render(ctx):
                 key=f"ord_table_{status}")
             st.caption("👆 Bấm vào một dòng để xem và xử lý đơn hàng.")
             rows = (event.selection or {}).get("rows", []) if event else []
-            if rows:
-                selected = group[rows[0]]
+            if rows and 0 <= rows[0] < len(group):
+                st.session_state["selected_order_id"] = group[rows[0]].get("order_id")
 
     if filtered:
         df_all = pd.DataFrame([_order_row(o) for o in filtered])
@@ -117,6 +128,8 @@ def render(ctx):
                            file_name="danh_sach_don_hang.xlsx",
                            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
+    selected_id = st.session_state.get("selected_order_id")
+    selected = next((o for o in orders if o.get("order_id") == selected_id), None)
     if selected is not None:
         st.divider()
         _order_detail(ctx, selected)
@@ -177,6 +190,7 @@ def _order_detail(ctx, order):
                                      f"Đơn {oid}: {format_currency(amount)} VNĐ")
                             st.success(f"Đã chi hoa hồng {format_currency(amount)} VNĐ "
                                        f"cho đơn {oid} (ghi sổ quỹ CK).")
+                            _request_clear_selection()
                             st.rerun()
                         else:
                             st.error("Không cập nhật được trạng thái hoa hồng.")
@@ -219,6 +233,7 @@ def _order_detail(ctx, order):
                     db.audit(username, "Chuyển trạng thái đơn",
                              f"{oid}: {status} -> {next_status}")
                     st.success(f"Đơn {oid} đã chuyển sang {next_status}.")
+                    _request_clear_selection()
                     st.rerun()
                 else:
                     st.error("Không cập nhật được trạng thái.")
@@ -228,6 +243,7 @@ def _order_detail(ctx, order):
                          key=f"done_{oid}"):
                 if db.update_order_status(oid, new_status="Hoàn thành"):
                     db.audit(username, "Hoàn thành đơn", oid)
+                    _request_clear_selection()
                     st.rerun()
     with b4:
         if can(role, "delete_order"):
@@ -238,6 +254,8 @@ def _order_detail(ctx, order):
                 if db.delete_order(oid):
                     db.audit(username, "Xóa đơn", f"{oid} - {cust.get('name', '')}")
                     st.success(f"Đã xóa đơn {oid}.")
+                    st.session_state.pop("selected_order_id", None)
+                    _request_clear_selection()
                     st.rerun()
                 else:
                     st.error("Không xóa được đơn.")
@@ -292,6 +310,7 @@ def _collect_payment(ctx, order, debt, status):
                      f"còn nợ {format_currency(new_debt)}")
             st.success(f"Đã thu {format_currency(amount)} VNĐ cho đơn {oid}."
                        + ("" if logged else " (Chưa ghi được vào sổ quỹ!)"))
+            _request_clear_selection()
             st.rerun()
         else:
             st.error("Không cập nhật được đơn hàng.")
@@ -339,6 +358,7 @@ def _edit_order(ctx, order):
             st.session_state.pop(seed_key, None)
             reset_cart(f"edit_{oid}")
             st.success(f"Đã cập nhật đơn {oid}.")
+            _request_clear_selection()
             st.rerun()
         else:
             st.error("Không lưu được thay đổi.")
