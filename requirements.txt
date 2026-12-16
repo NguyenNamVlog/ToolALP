@@ -7,3 +7,4 @@ fpdf2
 num2words
 python-docx
 openpyxl
+Pillow

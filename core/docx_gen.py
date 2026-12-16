@@ -7,15 +7,80 @@ items[{name, unit, qty, price, vat_rate}], tong_tien, vat_total,
 dot1_pct/dot1_amt, dot2_pct/dot2_amt, thoi_gian_giao, dia_diem_giao,
 thanh_ly_reason, thanh_ly_note.
 """
+import copy
 import io
 
 from docx import Document
 from docx.enum.table import WD_TABLE_ALIGNMENT
 from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
 from docx.shared import Cm, Pt
 
-from core.config import COMPANY
+from core.config import COMPANY, LOGO_IMAGE
 from core.utils import format_currency, read_money_vietnamese, safe_float
+
+
+def _add_watermark(doc):
+    """Logo chìm giữa trang trên mọi trang (nếu có Logo.png cạnh app.py)."""
+    if not LOGO_IMAGE.exists():
+        return
+    try:
+        section = doc.sections[0]
+        header = section.header
+        paragraph = header.paragraphs[0]
+        run = paragraph.add_run()
+        inline = run.add_picture(str(LOGO_IMAGE), width=Cm(12))
+        inline_el = inline._inline
+        # Độ mờ cho ảnh chìm
+        blip = inline_el.find('.//' + qn('a:blip'))
+        if blip is not None:
+            alpha = OxmlElement('a:alphaModFix')
+            alpha.set('amt', '13000')  # 13% độ đậm
+            blip.append(alpha)
+        # Chuyển ảnh inline thành ảnh nổi sau chữ, căn giữa trang
+        anchor = OxmlElement('wp:anchor')
+        for attr, val in [('behindDoc', '1'), ('locked', '0'), ('layoutInCell', '1'),
+                          ('allowOverlap', '1'), ('relativeHeight', '251659264'),
+                          ('simplePos', '0')]:
+            anchor.set(attr, val)
+        simple_pos = OxmlElement('wp:simplePos')
+        simple_pos.set('x', '0')
+        simple_pos.set('y', '0')
+        anchor.append(simple_pos)
+        for tag in ('wp:positionH', 'wp:positionV'):
+            pos = OxmlElement(tag)
+            pos.set('relativeFrom', 'page')
+            align = OxmlElement('wp:align')
+            align.text = 'center'
+            pos.append(align)
+            anchor.append(pos)
+        anchor.append(copy.deepcopy(inline_el.find(qn('wp:extent'))))
+        effect = OxmlElement('wp:effectExtent')
+        for attr in ('l', 't', 'r', 'b'):
+            effect.set(attr, '0')
+        anchor.append(effect)
+        anchor.append(OxmlElement('wp:wrapNone'))
+        anchor.append(copy.deepcopy(inline_el.find(qn('wp:docPr'))))
+        anchor.append(copy.deepcopy(inline_el.find(qn('a:graphic'))))
+        inline_el.getparent().replace(inline_el, anchor)
+    except Exception:
+        pass
+
+
+def _add_header_logo(doc):
+    """Logo nhỏ góc trái trên mỗi trang (dùng cho hồ sơ hợp đồng)."""
+    if not LOGO_IMAGE.exists():
+        return
+    try:
+        section = doc.sections[0]
+        section.header_distance = Cm(0.6)
+        paragraph = section.header.paragraphs[0]
+        paragraph.alignment = WD_ALIGN_PARAGRAPH.LEFT
+        run = paragraph.add_run()
+        run.add_picture(str(LOGO_IMAGE), width=Cm(2.4))
+    except Exception:
+        pass
 
 
 def _setup_doc():
@@ -30,6 +95,7 @@ def _setup_doc():
     style.font.size = Pt(13)
     style.paragraph_format.space_after = Pt(3)
     style.paragraph_format.line_spacing = 1.15
+    _add_watermark(doc)
     return doc
 
 
@@ -163,6 +229,7 @@ def _date_line(doc, d):
 def build_contract_bundle(d):
     """Trả về bytes file .docx gồm 5 văn bản, mỗi văn bản một trang riêng."""
     doc = _setup_doc()
+    _add_header_logo(doc)
     items = d.get("items", [])
 
     # ---------------- 1. HỢP ĐỒNG MUA BÁN ----------------
@@ -278,22 +345,50 @@ create_contract_bundle = build_contract_bundle
 
 # ---------------------------------------------------------------- báo giá / phiếu giao (Word)
 def _company_header_docx(doc, company):
-    _p(doc, str(company.get("name", "")).upper(), bold=True,
-       align=WD_ALIGN_PARAGRAPH.CENTER, size=14, space_after=0)
+    """Tiêu đề công ty kèm logo góc trái (nếu có Logo.png), cân đối hai bên."""
+    lines = [(str(company.get("name", "")).upper(), True, 14)]
     if company.get("address"):
-        _p(doc, f"Địa chỉ: {company['address']}", align=WD_ALIGN_PARAGRAPH.CENTER, size=11, space_after=0)
+        lines.append((f"Địa chỉ: {company['address']}", False, 11))
     contact = "  |  ".join(filter(None, [
         f"MST: {company['mst']}" if company.get("mst") else "",
         f"Điện thoại: {company['phone']}" if company.get("phone") else "",
         f"Email: {company['email']}" if company.get("email") else "",
     ]))
     if contact:
-        _p(doc, contact, align=WD_ALIGN_PARAGRAPH.CENTER, size=11, space_after=0)
+        lines.append((contact, False, 11))
     if company.get("bank_no"):
         bank = f"Số tài khoản: {company['bank_no']}"
         if company.get("bank_name"):
             bank += f" tại {company['bank_name']}"
-        _p(doc, bank, align=WD_ALIGN_PARAGRAPH.CENTER, size=11, space_after=2)
+        lines.append((bank, False, 11))
+
+    def fill(cell, first=False):
+        for i, (text, bold, size) in enumerate(lines):
+            para = cell.paragraphs[0] if (first and i == 0) else cell.add_paragraph()
+            run = para.add_run(text)
+            run.bold = bold
+            run.font.size = Pt(size)
+            para.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            para.paragraph_format.space_after = Pt(0)
+
+    if LOGO_IMAGE.exists():
+        table = doc.add_table(rows=1, cols=2)
+        table.autofit = False
+        table.columns[0].width = Cm(3.2)
+        table.columns[1].width = Cm(13.8)
+        logo_cell, info_cell = table.rows[0].cells
+        logo_cell.width = Cm(3.2)
+        info_cell.width = Cm(13.8)
+        try:
+            run = logo_cell.paragraphs[0].add_run()
+            run.add_picture(str(LOGO_IMAGE), width=Cm(2.6))
+        except Exception:
+            pass
+        fill(info_cell, first=True)
+    else:
+        for text, bold, size in lines:
+            _p(doc, text, bold=bold, align=WD_ALIGN_PARAGRAPH.CENTER,
+               size=size, space_after=0)
     _p(doc, "------------------------------------------------------------",
        align=WD_ALIGN_PARAGRAPH.CENTER, space_after=6)
 

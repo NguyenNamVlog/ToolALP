@@ -8,6 +8,7 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 FONT_PATH = ROOT_DIR / "arial.ttf"  # font người dùng tự cung cấp (ưu tiên nếu có)
 HEADER_IMAGE = ROOT_DIR / "tieu_de.png"
 STAMP_IMAGE = ROOT_DIR / "con_dau.png"
+LOGO_IMAGE = ROOT_DIR / "Logo.png"  # logo góc trái + chìm trong biểu mẫu
 # Font đóng kèm để PDF luôn có tiếng Việt kể cả khi không có arial.ttf
 BUNDLED_FONTS = {
     "": ROOT_DIR / "assets" / "fonts" / "DejaVuSans.ttf",
@@ -98,6 +99,6 @@ COMPETITIVE_FACTORS = (1.10, 1.15)  # hệ số nhân đơn giá của 2 đơn v
 # Công nợ tính tất cả trạng thái trừ Báo giá và Thiết kế
 # (theo yêu cầu của công ty ngày 2026-12-16).
 DEBT_STATUSES = ["Sản xuất", "Giao hàng", "Công nợ", "Hoàn thành"]
-# Hoa hồng chưa chi chỉ hiện đơn Hoàn thành mà khách chưa thanh toán đủ
-# (Chưa TT hoặc Cọc/Còn nợ).
+# Hoa hồng chưa chi: đơn Hoàn thành và trạng thái hoa hồng "Chưa chi"
+# (không phụ thuộc trạng thái thanh toán của khách).
 COMMISSION_UNPAID_STATUS = "Hoàn thành"

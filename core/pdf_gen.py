@@ -2,11 +2,37 @@
 
 Dùng cho cả báo giá An Lộc Phát và 2 bản báo giá cạnh tranh:
 chỉ khác thông tin đơn vị phát hành (company) và đơn giá.
+Nếu có Logo.png cạnh app.py: logo hiện ở góc trái trên và làm logo chìm
+(watermark mờ giữa trang) trên mọi biểu mẫu.
 """
+import io
+
 from fpdf import FPDF
 
-from core.config import BUNDLED_FONTS, COMPANY, FONT_PATH, HEADER_IMAGE, STAMP_IMAGE
+from core.config import BUNDLED_FONTS, COMPANY, FONT_PATH, HEADER_IMAGE, LOGO_IMAGE, STAMP_IMAGE
 from core.utils import format_currency, read_money_vietnamese, remove_accents, safe_float
+
+_watermark_cache = {}
+
+
+def _logo_watermark():
+    """Bytes PNG logo đã làm mờ để đóng chìm; None nếu không có Logo.png."""
+    if "data" in _watermark_cache:
+        return _watermark_cache["data"]
+    data = None
+    if LOGO_IMAGE.exists():
+        try:
+            from PIL import Image
+            img = Image.open(LOGO_IMAGE).convert("RGBA")
+            alpha = img.getchannel("A").point(lambda a: int(a * 0.13))
+            img.putalpha(alpha)
+            buffer = io.BytesIO()
+            img.save(buffer, format="PNG")
+            data = (buffer.getvalue(), img.width, img.height)
+        except Exception:
+            data = None
+    _watermark_cache["data"] = data
+    return data
 
 DEFAULT_TERMS = [
     "Báo giá có hiệu lực trong 15 ngày kể từ ngày phát hành.",
@@ -48,13 +74,29 @@ class _Doc(FPDF):
         return self.multi_cell(w, h, text, align=align, **kwargs)
 
     def header(self):
+        # Logo chìm giữa trang (vẽ trước để nội dung nằm trên)
+        watermark = _logo_watermark()
+        if watermark:
+            data, img_w, img_h = watermark
+            w = 115
+            h = w * img_h / img_w if img_w else w
+            self.image(io.BytesIO(data), x=(210 - w) / 2, y=(297 - h) / 2, w=w)
         c = self.company
         if self.use_header_image and HEADER_IMAGE.exists():
             self.image(str(HEADER_IMAGE), x=10, y=8, w=190)
             self.set_y(8 + 190 * 0.22)
             return
+        # Logo góc trái trên, khối tiêu đề dịch phải cho cân đối, không đè chữ
+        text_x, text_w = 10, 190
+        if LOGO_IMAGE.exists():
+            try:
+                self.image(str(LOGO_IMAGE), x=10, y=8, w=24)
+                text_x, text_w = 38, 162
+            except Exception:
+                pass
         self.set_font(self.font_name, "B", 13)
-        self.mc(0, 6, self.t(c.get("name", "")), align="C")
+        self.set_x(text_x)
+        self.mc(text_w, 6, self.t(c.get("name", "")), align="C")
         self.set_font(self.font_name, "", 9.5)
         lines = []
         if c.get("address"):
@@ -72,7 +114,8 @@ class _Doc(FPDF):
                 bank += f" tại {c['bank_name']}"
             lines.append(bank)
         for line in lines:
-            self.mc(0, 5, self.t(line), align="C")
+            self.set_x(text_x)
+            self.mc(text_w, 5, self.t(line), align="C")
         self.ln(1)
         self.set_line_width(0.4)
         self.line(10, self.get_y(), 200, self.get_y())

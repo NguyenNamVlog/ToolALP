@@ -54,7 +54,6 @@ def render(ctx):
         unpaid_comm = sum(safe_float((o.get("financial") or {}).get("total_comm"))
                           for o in orders
                           if o.get("status") == COMMISSION_UNPAID_STATUS
-                          and str(o.get("payment_status", "")).strip() != "Đã TT"
                           and (o.get("financial") or {}).get("commission_status") == "Chưa chi")
         cols[3].metric("Hoa hồng chưa chi của bạn", format_currency(unpaid_comm) + " VNĐ")
 
@@ -97,7 +96,8 @@ def render(ctx):
     # --- Công nợ & tuổi nợ ---
     debt_orders = [o for o in orders if o.get("status") in DEBT_STATUSES
                    and safe_float((o.get("financial") or {}).get("debt")) > 0]
-    st.subheader(f"💳 Công nợ ({len(debt_orders)} đơn, {format_currency(total_debt)} VNĐ)")
+    debt_total = sum(safe_float((o.get("financial") or {}).get("debt")) for o in debt_orders)
+    st.subheader(f"💳 Công nợ ({len(debt_orders)} đơn, {format_currency(debt_total)} VNĐ)")
     st.caption("Tính tất cả trạng thái trừ Báo giá và Thiết kế.")
     if debt_orders:
         rows = []
@@ -127,7 +127,7 @@ def render(ctx):
             })
         bcols = st.columns(4)
         for col, (label, value) in zip(bcols, buckets.items()):
-            col.metric(label, format_currency(value) + " VNĐ")
+            col.metric(label, format_currency(value))
         debt_df = pd.DataFrame(rows).sort_values("Tuổi nợ (ngày)", ascending=False)
         st.dataframe(fmt_money(debt_df, ["Tổng tiền", "Đã thu", "Còn nợ"]),
                      use_container_width=True, hide_index=True)
@@ -179,7 +179,6 @@ def _commission_section(ctx, orders):
     st.subheader("🎁 Chi hoa hồng")
     unpaid = [o for o in orders
               if o.get("status") == COMMISSION_UNPAID_STATUS
-              and str(o.get("payment_status", "")).strip() != "Đã TT"
               and (o.get("financial") or {}).get("commission_status") == "Chưa chi"
               and safe_float((o.get("financial") or {}).get("total_comm")) > 0]
     if not unpaid:
@@ -188,7 +187,7 @@ def _commission_section(ctx, orders):
 
     # --- Bảng tổng kết theo nhân viên ---
     st.markdown("**Tổng kết hoa hồng chưa chi theo nhân viên**")
-    st.caption("Chỉ hiện đơn Hoàn thành mà khách chưa thanh toán đủ (Chưa TT / Cọc/Còn nợ).")
+    st.caption("Chỉ tính đơn Hoàn thành và trạng thái hoa hồng Chưa chi.")
     summary = defaultdict(lambda: {"count": 0, "total": 0.0})
     for o in unpaid:
         fin = o.get("financial") or {}

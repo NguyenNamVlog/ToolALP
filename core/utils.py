@@ -27,9 +27,8 @@ def format_currency(value):
         val = float(value)
         if math.isnan(val) or math.isinf(val):
             return "0"
-        if val.is_integer():
-            return "{:,.0f}".format(val).replace(",", ".")
-        return "{:,.2f}".format(val).replace(",", "X").replace(".", ",").replace("X", ".")
+        # VNĐ hiển thị nguyên đồng, tránh lẻ thập phân do VAT
+        return "{:,.0f}".format(round(val)).replace(",", ".")
     except (TypeError, ValueError):
         return "0"
 
