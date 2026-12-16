@@ -1,0 +1,276 @@
+"""Sinh trọn bộ 5 văn bản hợp đồng Word: HĐMB, BBGN, BBNT, ĐNTT, BBTL.
+
+Thông tin bên bán lấy từ core.config.COMPANY (hồ sơ chuẩn duy nhất).
+c_data: dict gồm so_hd/so_bbgn/so_bbnt/so_dntt/so_bbtl, ngay_ky (date),
+ten_kh, dia_chi_kh, mst_kh, sdt_kh, email_kh, nguoi_dd, chuc_vu,
+items[{name, unit, qty, price, vat_rate}], tong_tien, vat_total,
+dot1_pct/dot1_amt, dot2_pct/dot2_amt, thoi_gian_giao, dia_diem_giao,
+thanh_ly_reason, thanh_ly_note.
+"""
+import io
+
+from docx import Document
+from docx.enum.table import WD_TABLE_ALIGNMENT
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.shared import Cm, Pt
+
+from core.config import COMPANY
+from core.utils import format_currency, read_money_vietnamese, safe_float
+
+
+def _setup_doc():
+    doc = Document()
+    for section in doc.sections:
+        section.top_margin = Cm(1.5)
+        section.bottom_margin = Cm(1.5)
+        section.left_margin = Cm(2.0)
+        section.right_margin = Cm(1.5)
+    style = doc.styles["Normal"]
+    style.font.name = "Times New Roman"
+    style.font.size = Pt(13)
+    style.paragraph_format.space_after = Pt(3)
+    style.paragraph_format.line_spacing = 1.15
+    return doc
+
+
+def _p(doc, text, bold=False, italic=False, align=None, size=13, space_after=3):
+    para = doc.add_paragraph()
+    run = para.add_run(text)
+    run.bold = bold
+    run.italic = italic
+    run.font.size = Pt(size)
+    if align is not None:
+        para.alignment = align
+    para.paragraph_format.space_after = Pt(space_after)
+    return para
+
+
+def _header(doc):
+    _p(doc, "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM", bold=True,
+       align=WD_ALIGN_PARAGRAPH.CENTER, size=13, space_after=0)
+    _p(doc, "Độc lập - Tự do - Hạnh phúc", bold=True,
+       align=WD_ALIGN_PARAGRAPH.CENTER, size=13, space_after=0)
+    _p(doc, "-----------------------", align=WD_ALIGN_PARAGRAPH.CENTER, space_after=6)
+
+
+def _seller_block(doc, label="BÊN BÁN (BÊN B)"):
+    _p(doc, f"{label}: {COMPANY['name']}", bold=True)
+    _p(doc, f"Địa chỉ: {COMPANY['address']}")
+    _p(doc, f"Mã số thuế: {COMPANY['mst']}")
+    _p(doc, f"Điện thoại: {COMPANY['phone']}")
+    _p(doc, f"Email: {COMPANY['email']}")
+    _p(doc, f"Số tài khoản: {COMPANY['bank_no']} tại {COMPANY['bank_name']}")
+    _p(doc, f"Người đại diện: {COMPANY['rep_name']}          Chức vụ: {COMPANY['rep_role']}")
+
+
+def _buyer_block(doc, d, label="BÊN MUA (BÊN A)"):
+    _p(doc, f"{label}: {str(d.get('ten_kh', '')).upper()}", bold=True)
+    _p(doc, f"Địa chỉ: {d.get('dia_chi_kh', '')}")
+    _p(doc, f"Mã số thuế: {d.get('mst_kh', '')}")
+    _p(doc, f"Điện thoại: {d.get('sdt_kh', '')}")
+    if d.get("email_kh"):
+        _p(doc, f"Email: {d['email_kh']}")
+    _p(doc, f"Người đại diện: {d.get('nguoi_dd', '')}          Chức vụ: {d.get('chuc_vu', '')}")
+
+
+def _items_table(doc, items, with_price=True):
+    if with_price:
+        headers = ["STT", "Tên hàng hóa/dịch vụ", "ĐVT", "Số lượng", "Đơn giá", "Thành tiền"]
+        widths = [Cm(1.0), Cm(6.0), Cm(1.5), Cm(2.0), Cm(3.0), Cm(3.5)]
+    else:
+        headers = ["STT", "Tên hàng hóa/dịch vụ", "ĐVT", "Số lượng", "Ghi chú"]
+        widths = [Cm(1.0), Cm(8.0), Cm(2.0), Cm(2.5), Cm(3.5)]
+    table = doc.add_table(rows=1, cols=len(headers))
+    table.style = "Table Grid"
+    table.alignment = WD_TABLE_ALIGNMENT.CENTER
+    for i, h in enumerate(headers):
+        cell = table.rows[0].cells[i]
+        cell.width = widths[i]
+        run = cell.paragraphs[0].add_run(h)
+        run.bold = True
+        run.font.size = Pt(12)
+        cell.paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
+    for idx, it in enumerate(items, 1):
+        qty, price = safe_float(it.get("qty")), safe_float(it.get("price"))
+        if with_price:
+            values = [str(idx), str(it.get("name", "")), str(it.get("unit", "")),
+                      format_currency(qty), format_currency(price),
+                      format_currency(qty * price)]
+        else:
+            values = [str(idx), str(it.get("name", "")), str(it.get("unit", "")),
+                      format_currency(qty), ""]
+        row = table.add_row()
+        for i, v in enumerate(values):
+            cell = row.cells[i]
+            cell.width = widths[i]
+            run = cell.paragraphs[0].add_run(v)
+            run.font.size = Pt(12)
+            if i in (0, 2, 3):
+                cell.paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
+            elif with_price and i in (4, 5):
+                cell.paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.RIGHT
+    doc.add_paragraph().paragraph_format.space_after = Pt(2)
+    return table
+
+
+def _totals(doc, d):
+    items = d.get("items", [])
+    subtotal = sum(safe_float(it.get("qty")) * safe_float(it.get("price")) for it in items)
+    vat_total = safe_float(d.get("vat_total"))
+    rates = sorted({safe_float(it.get("vat_rate", 0)) for it in items})
+    vat_label = "Thuế GTGT"
+    if len(rates) == 1:
+        vat_label += f" ({format_currency(rates[0])}%)"
+    _p(doc, f"Cộng tiền hàng: {format_currency(subtotal)} VNĐ")
+    _p(doc, f"{vat_label}: {format_currency(vat_total)} VNĐ")
+    _p(doc, f"Tổng giá trị hợp đồng: {format_currency(d.get('tong_tien', 0))} VNĐ", bold=True)
+    _p(doc, f"Bằng chữ: {read_money_vietnamese(d.get('tong_tien', 0))}", italic=True)
+
+
+def _signature(doc, left_title, right_title, left_name="", right_name=None):
+    table = doc.add_table(rows=1, cols=2)
+    table.autofit = True
+    for cell, title, name in (
+        (table.rows[0].cells[0], left_title, left_name),
+        (table.rows[0].cells[1], right_title, right_name or COMPANY["rep_name"]),
+    ):
+        p1 = cell.paragraphs[0]
+        run = p1.add_run(title)
+        run.bold = True
+        run.font.size = Pt(13)
+        p1.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        p2 = cell.add_paragraph()
+        run2 = p2.add_run("(Ký, ghi rõ họ tên, đóng dấu)")
+        run2.italic = True
+        run2.font.size = Pt(11)
+        p2.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        for _ in range(3):
+            cell.add_paragraph()
+        p3 = cell.add_paragraph()
+        run3 = p3.add_run(name)
+        run3.bold = True
+        run3.font.size = Pt(13)
+        p3.alignment = WD_ALIGN_PARAGRAPH.CENTER
+
+
+def _date_line(doc, d):
+    ngay = d.get("ngay_ky")
+    if ngay:
+        _p(doc, f"Đồng Nai, ngày {ngay.day} tháng {ngay.month} năm {ngay.year}",
+           italic=True, align=WD_ALIGN_PARAGRAPH.RIGHT)
+
+
+def build_contract_bundle(d):
+    """Trả về bytes file .docx gồm 5 văn bản, mỗi văn bản một trang riêng."""
+    doc = _setup_doc()
+    items = d.get("items", [])
+
+    # ---------------- 1. HỢP ĐỒNG MUA BÁN ----------------
+    _header(doc)
+    _p(doc, "HỢP ĐỒNG MUA BÁN", bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, size=16)
+    _p(doc, f"Số: {d.get('so_hd', '')}", align=WD_ALIGN_PARAGRAPH.CENTER)
+    _date_line(doc, d)
+    _p(doc, "Căn cứ Bộ luật Dân sự năm 2015 và các văn bản pháp luật liên quan;")
+    _p(doc, "Căn cứ nhu cầu và khả năng của hai bên;")
+    _p(doc, "Hôm nay, chúng tôi gồm có:")
+    _buyer_block(doc, d)
+    _seller_block(doc)
+    _p(doc, "Hai bên thống nhất ký kết hợp đồng với các điều khoản sau:")
+    _p(doc, "ĐIỀU 1: NỘI DUNG HỢP ĐỒNG", bold=True)
+    _p(doc, "Bên B đồng ý bán và Bên A đồng ý mua các hàng hóa/dịch vụ sau:")
+    _items_table(doc, items, with_price=True)
+    _totals(doc, d)
+    _p(doc, "ĐIỀU 2: THỜI GIAN VÀ ĐỊA ĐIỂM GIAO HÀNG", bold=True)
+    _p(doc, f"Thời gian giao hàng: {d.get('thoi_gian_giao', '')}")
+    _p(doc, f"Địa điểm giao hàng: {d.get('dia_diem_giao', '')}")
+    _p(doc, "ĐIỀU 3: THANH TOÁN", bold=True)
+    _p(doc, f"Đợt 1: Bên A thanh toán {format_currency(d.get('dot1_pct', 0))}% giá trị hợp đồng, "
+            f"tương ứng {format_currency(d.get('dot1_amt', 0))} VNĐ ngay sau khi ký hợp đồng.")
+    _p(doc, f"Đợt 2: Bên A thanh toán {format_currency(d.get('dot2_pct', 0))}% còn lại, "
+            f"tương ứng {format_currency(d.get('dot2_amt', 0))} VNĐ sau khi giao hàng và nghiệm thu.")
+    _p(doc, f"Hình thức thanh toán: chuyển khoản vào tài khoản {COMPANY['bank_no']} "
+            f"tại {COMPANY['bank_name']} hoặc tiền mặt.")
+    _p(doc, "ĐIỀU 4: TRÁCH NHIỆM CỦA CÁC BÊN", bold=True)
+    _p(doc, "Bên B cam kết giao hàng đúng số lượng, chất lượng và thời gian đã thỏa thuận. "
+            "Bên A cam kết thanh toán đúng hạn theo Điều 3.")
+    _p(doc, "ĐIỀU 5: ĐIỀU KHOẢN CHUNG", bold=True)
+    _p(doc, "Hợp đồng có hiệu lực kể từ ngày ký. Mọi tranh chấp phát sinh sẽ được giải quyết "
+            "thông qua thương lượng; nếu không thành, đưa ra Tòa án có thẩm quyền. "
+            "Hợp đồng được lập thành 02 bản, mỗi bên giữ 01 bản có giá trị pháp lý như nhau.")
+    _signature(doc, "ĐẠI DIỆN BÊN A", "ĐẠI DIỆN BÊN B", left_name=str(d.get("nguoi_dd", "")))
+    doc.add_page_break()
+
+    # ---------------- 2. BIÊN BẢN GIAO NHẬN ----------------
+    _header(doc)
+    _p(doc, "BIÊN BẢN GIAO NHẬN HÀNG HÓA", bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, size=16)
+    _p(doc, f"Số: {d.get('so_bbgn', '')}", align=WD_ALIGN_PARAGRAPH.CENTER)
+    _date_line(doc, d)
+    _p(doc, f"Căn cứ Hợp đồng mua bán số {d.get('so_hd', '')};")
+    _buyer_block(doc, d, label="BÊN NHẬN (BÊN A)")
+    _seller_block(doc, label="BÊN GIAO (BÊN B)")
+    _p(doc, "Hai bên tiến hành giao nhận các hàng hóa sau:")
+    _items_table(doc, items, with_price=False)
+    _p(doc, "Bên A đã kiểm tra và xác nhận nhận đủ số lượng, đúng chủng loại như trên. "
+            "Biên bản được lập thành 02 bản, mỗi bên giữ 01 bản.")
+    _signature(doc, "ĐẠI DIỆN BÊN NHẬN", "ĐẠI DIỆN BÊN GIAO",
+               left_name=str(d.get("nguoi_dd", "")))
+    doc.add_page_break()
+
+    # ---------------- 3. BIÊN BẢN NGHIỆM THU ----------------
+    _header(doc)
+    _p(doc, "BIÊN BẢN NGHIỆM THU", bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, size=16)
+    _p(doc, f"Số: {d.get('so_bbnt', '')}", align=WD_ALIGN_PARAGRAPH.CENTER)
+    _date_line(doc, d)
+    _p(doc, f"Căn cứ Hợp đồng mua bán số {d.get('so_hd', '')} và Biên bản giao nhận số {d.get('so_bbgn', '')};")
+    _buyer_block(doc, d, label="BÊN A")
+    _seller_block(doc, label="BÊN B")
+    _p(doc, "Sau khi kiểm tra, hai bên thống nhất nghiệm thu các hạng mục sau:")
+    _items_table(doc, items, with_price=True)
+    _totals(doc, d)
+    _p(doc, "Kết luận: Hàng hóa/dịch vụ đạt yêu cầu về số lượng và chất lượng theo hợp đồng. "
+            "Bên A đồng ý nghiệm thu và thanh toán theo Điều 3 của hợp đồng.")
+    _signature(doc, "ĐẠI DIỆN BÊN A", "ĐẠI DIỆN BÊN B", left_name=str(d.get("nguoi_dd", "")))
+    doc.add_page_break()
+
+    # ---------------- 4. ĐỀ NGHỊ THANH TOÁN ----------------
+    _header(doc)
+    _p(doc, "ĐỀ NGHỊ THANH TOÁN", bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, size=16)
+    _p(doc, f"Số: {d.get('so_dntt', '')}", align=WD_ALIGN_PARAGRAPH.CENTER)
+    _date_line(doc, d)
+    _p(doc, f"Kính gửi: {str(d.get('ten_kh', '')).upper()}", bold=True)
+    _p(doc, f"Căn cứ Hợp đồng mua bán số {d.get('so_hd', '')} và Biên bản nghiệm thu số {d.get('so_bbnt', '')},")
+    _p(doc, f"{COMPANY['name']} đề nghị Quý công ty thanh toán số tiền còn lại của hợp đồng:")
+    _p(doc, f"Tổng giá trị hợp đồng: {format_currency(d.get('tong_tien', 0))} VNĐ")
+    _p(doc, f"Đã thanh toán đợt 1: {format_currency(d.get('dot1_amt', 0))} VNĐ")
+    _p(doc, f"Số tiền đề nghị thanh toán đợt 2: {format_currency(d.get('dot2_amt', 0))} VNĐ", bold=True)
+    _p(doc, f"Bằng chữ: {read_money_vietnamese(d.get('dot2_amt', 0))}", italic=True)
+    _p(doc, f"Vui lòng chuyển khoản vào tài khoản: {COMPANY['bank_no']} "
+            f"tại {COMPANY['bank_name']}.")
+    _p(doc, "Trân trọng cảm ơn sự hợp tác của Quý công ty.")
+    _signature(doc, "", "ĐẠI DIỆN ĐƠN VỊ ĐỀ NGHỊ")
+    doc.add_page_break()
+
+    # ---------------- 5. BIÊN BẢN THANH LÝ ----------------
+    _header(doc)
+    _p(doc, "BIÊN BẢN THANH LÝ HỢP ĐỒNG", bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, size=16)
+    _p(doc, f"Số: {d.get('so_bbtl', '')}", align=WD_ALIGN_PARAGRAPH.CENTER)
+    _date_line(doc, d)
+    _p(doc, f"Căn cứ Hợp đồng mua bán số {d.get('so_hd', '')};")
+    _buyer_block(doc, d)
+    _seller_block(doc)
+    _p(doc, "Hai bên thống nhất thanh lý hợp đồng với nội dung sau:")
+    _p(doc, f"1. Lý do thanh lý: {d.get('thanh_ly_reason', '')}")
+    _p(doc, f"2. Tổng giá trị hợp đồng: {format_currency(d.get('tong_tien', 0))} VNĐ. "
+            "Hai bên đã hoàn thành đầy đủ nghĩa vụ giao hàng và thanh toán theo hợp đồng.")
+    _p(doc, f"3. Ghi chú khác: {d.get('thanh_ly_note', '')}")
+    _p(doc, "4. Kể từ ngày ký biên bản này, hợp đồng chấm dứt hiệu lực và hai bên không còn "
+            "nghĩa vụ hay khiếu nại nào liên quan. Biên bản được lập thành 02 bản, mỗi bên giữ 01 bản.")
+    _signature(doc, "ĐẠI DIỆN BÊN A", "ĐẠI DIỆN BÊN B", left_name=str(d.get("nguoi_dd", "")))
+
+    buffer = io.BytesIO()
+    doc.save(buffer)
+    return buffer.getvalue()
+
+
+# Giữ tên hàm cũ để tương thích nếu nơi khác import
+create_contract_bundle = build_contract_bundle
