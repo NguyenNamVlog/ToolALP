@@ -35,11 +35,11 @@ def cart_editor(key, with_cost=True, vat_default=8, height=240):
         "name": st.column_config.TextColumn("Tên hàng hóa / dịch vụ", width="large"),
         "unit": st.column_config.TextColumn("ĐVT", width="small"),
         "qty": st.column_config.NumberColumn("Số lượng", min_value=0, format="%.2f"),
-        "price": st.column_config.NumberColumn("Đơn giá (chưa VAT)", min_value=0, format="%d"),
+        "price": st.column_config.NumberColumn("Đơn giá (chưa VAT)", min_value=0, format="%,.0f"),
         "vat_rate": st.column_config.NumberColumn("VAT %", min_value=0, max_value=100, format="%.1f"),
     }
     if with_cost:
-        col_config["cost"] = st.column_config.NumberColumn("Giá vốn", min_value=0, format="%d")
+        col_config["cost"] = st.column_config.NumberColumn("Giá vốn", min_value=0, format="%,.0f")
     columns = CART_COLUMNS if with_cost else [c for c in CART_COLUMNS if c != "cost"]
 
     edited = st.data_editor(
@@ -144,3 +144,14 @@ def excel_bytes(df, sheet_name="Data"):
     with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
         df.to_excel(writer, index=False, sheet_name=sheet_name)
     return buffer.getvalue()
+
+
+def fmt_money(df, columns):
+    """Bản sao DataFrame với các cột tiền định dạng phân cách hàng ngàn (1.234.567)
+    để hiển thị. File Excel xuất ra vẫn giữ số gốc để kế toán tính toán."""
+    display = df.copy()
+    for col in columns:
+        if col in display.columns:
+            display[col] = display[col].apply(
+                lambda v: format_currency(v) if isinstance(v, (int, float)) else v)
+    return display

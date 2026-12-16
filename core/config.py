@@ -94,3 +94,10 @@ def commission_rate(staff_name):
 
 # --- Báo giá cạnh tranh ---
 COMPETITIVE_FACTORS = (1.10, 1.15)  # hệ số nhân đơn giá của 2 đơn vị còn lại
+
+# Công nợ tính tất cả trạng thái trừ Báo giá và Thiết kế
+# (theo yêu cầu của công ty ngày 2026-12-16).
+DEBT_STATUSES = ["Sản xuất", "Giao hàng", "Công nợ", "Hoàn thành"]
+# Hoa hồng chưa chi chỉ hiện đơn Hoàn thành mà khách chưa thanh toán đủ
+# (Chưa TT hoặc Cọc/Còn nợ).
+COMMISSION_UNPAID_STATUS = "Hoàn thành"

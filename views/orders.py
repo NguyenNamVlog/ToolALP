@@ -16,7 +16,7 @@ from core.config import (
 from core.docx_gen import build_delivery_docx, build_quote_docx
 from core.pdf_gen import build_delivery_pdf, build_quote_pdf
 from core.utils import format_currency, parse_date, safe_float
-from views.common import cart_editor, excel_bytes, reset_cart
+from views.common import cart_editor, excel_bytes, fmt_money, reset_cart
 
 TAB_LABELS = {
     "Báo giá": "1️⃣ Báo Giá",
@@ -101,7 +101,8 @@ def render(ctx):
                 continue
             df = pd.DataFrame([_order_row(o) for o in group])
             event = st.dataframe(
-                df, use_container_width=True, hide_index=True,
+                fmt_money(df, ["Tổng tiền", "Đã thu", "Còn nợ", "Hoa hồng"]),
+                use_container_width=True, hide_index=True,
                 on_select="rerun", selection_mode="single-row",
                 key=f"ord_table_{status}")
             st.caption("👆 Bấm vào một dòng để xem và xử lý đơn hàng.")
@@ -151,7 +152,8 @@ def _order_detail(ctx, order):
                 "VAT %": safe_float(it.get("vat_rate")),
                 "Thành tiền": safe_float(it.get("qty")) * safe_float(it.get("price")),
             } for it in items])
-            st.dataframe(items_df, use_container_width=True, hide_index=True)
+            st.dataframe(fmt_money(items_df, ["SL", "Đơn giá", "Thành tiền"]),
+                         use_container_width=True, hide_index=True)
     with right:
         st.markdown("##### 💰 TÀI CHÍNH")
         st.metric("Tổng đơn", format_currency(total) + " VNĐ")
@@ -267,7 +269,7 @@ def _collect_payment(ctx, order, debt, status):
         st.markdown(f"Số tiền thu toàn bộ: **{format_currency(amount)} VNĐ**")
     else:
         amount = st.number_input("Nhập số tiền thu", min_value=0.0, value=float(debt),
-                                 step=1000.0, key=f"pay_amt_{oid}")
+                                 step=1000.0, format="%.0f", key=f"pay_amt_{oid}")
     method = st.selectbox("Hình thức thanh toán", ["TM", "CK"], key=f"pay_method_{oid}",
                           format_func=lambda m: "TM - Tiền mặt" if m == "TM" else "CK - Chuyển khoản")
     if st.button(f"✅ Xác nhận thu {format_currency(amount)} VNĐ ({method})",

@@ -8,7 +8,7 @@ from core import db
 from core.config import can
 from core.docx_gen import build_contract_bundle
 from core.utils import format_currency, parse_date, safe_float
-from views.common import cart_editor, customer_picker, reset_cart, totals_preview
+from views.common import cart_editor, customer_picker, fmt_money, reset_cart, totals_preview
 
 
 def render(ctx):
@@ -146,7 +146,8 @@ def _list(ctx):
         "Đợt 1": safe_float(c.get("dot1_amt")),
         "Đợt 2": safe_float(c.get("dot2_amt")),
     } for c in contracts])
-    st.dataframe(df, use_container_width=True, hide_index=True)
+    st.dataframe(fmt_money(df, ["Tổng tiền", "Đợt 1", "Đợt 2"]),
+                 use_container_width=True, hide_index=True)
 
     labels = [f"{c.get('so_hd')} - {c.get('khach_hang')}" for c in contracts]
     sel = st.selectbox("Chọn hợp đồng để xuất lại hồ sơ Word", labels, key="contract_list_sel")

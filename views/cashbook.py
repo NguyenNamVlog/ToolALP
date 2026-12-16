@@ -8,7 +8,7 @@ import streamlit as st
 from core import db
 from core.config import can
 from core.utils import format_currency, parse_date, safe_float
-from views.common import excel_bytes
+from views.common import excel_bytes, fmt_money
 
 
 def _balance(rows, method=None):
@@ -43,7 +43,7 @@ def render(ctx):
                 method = f3.selectbox("Hình thức", ["TM", "CK"],
                                       format_func=lambda m: "Tiền mặt" if m == "TM" else "Chuyển khoản")
                 f4, f5 = st.columns([1, 2])
-                amount = f4.number_input("Số tiền (VNĐ)", min_value=0.0, step=1000.0)
+                amount = f4.number_input("Số tiền (VNĐ)", min_value=0.0, step=1000.0, format="%.0f")
                 note = f5.text_input("Nội dung / ghi chú",
                                      placeholder="VD: Thu tiền mặt khách A, Chi mua vật tư...")
                 submitted = st.form_submit_button("💾 Ghi sổ quỹ", type="primary")
@@ -95,7 +95,7 @@ def render(ctx):
         st.caption(f"{len(df)} dòng | Thu: {format_currency(thu)} VNĐ | "
                    f"Chi: {format_currency(chi)} VNĐ | "
                    f"Chênh lệch: {format_currency(thu - chi)} VNĐ")
-        st.dataframe(df, use_container_width=True, hide_index=True)
+        st.dataframe(fmt_money(df, ["Số tiền"]), use_container_width=True, hide_index=True)
         st.download_button("⬇️ Xuất Excel bảng kê", data=excel_bytes(df, "SoQuy"),
                            file_name="so_quy.xlsx",
                            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
@@ -119,4 +119,5 @@ def render(ctx):
             {"Tháng": k, "Thu": v["Thu"], "Chi": v["Chi"], "Chênh lệch": v["Thu"] - v["Chi"]}
             for k, v in sorted(monthly.items())[-12:]
         ])
-        st.dataframe(mdf, use_container_width=True, hide_index=True)
+        st.dataframe(fmt_money(mdf, ["Thu", "Chi", "Chênh lệch"]),
+                     use_container_width=True, hide_index=True)

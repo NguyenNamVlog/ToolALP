@@ -7,10 +7,10 @@ import plotly.express as px
 import streamlit as st
 
 from core import db
-from core.config import can
+from core.config import COMMISSION_UNPAID_STATUS, DEBT_STATUSES, can
 from core.docx_gen import build_report_docx
 from core.utils import format_currency, parse_date, safe_float
-from views.common import excel_bytes
+from views.common import excel_bytes, fmt_money
 
 CONFIRMED_STATUSES = ["Thiết kế", "Sản xuất", "Giao hàng", "Công nợ", "Hoàn thành"]
 ACTIVE_STATUSES = ["Thiết kế", "Sản xuất", "Giao hàng", "Công nợ"]
@@ -38,7 +38,8 @@ def render(ctx):
     revenue_month = sum(safe_float((o.get("financial") or {}).get("total"))
                         for o in confirmed if str(o.get("date", ""))[:7] == month_key)
     active = [o for o in orders if o.get("status") in ACTIVE_STATUSES]
-    total_debt = sum(safe_float((o.get("financial") or {}).get("debt")) for o in orders)
+    total_debt = sum(safe_float((o.get("financial") or {}).get("debt"))
+                     for o in orders if o.get("status") in DEBT_STATUSES)
 
     cols = st.columns(4)
     cols[0].metric("Doanh thu tháng này", format_currency(revenue_month) + " VNĐ")
@@ -52,7 +53,9 @@ def render(ctx):
     else:
         unpaid_comm = sum(safe_float((o.get("financial") or {}).get("total_comm"))
                           for o in orders
-                          if (o.get("financial") or {}).get("commission_status") == "Chưa chi")
+                          if o.get("status") == COMMISSION_UNPAID_STATUS
+                          and str(o.get("payment_status", "")).strip() != "Đã TT"
+                          and (o.get("financial") or {}).get("commission_status") == "Chưa chi")
         cols[3].metric("Hoa hồng chưa chi của bạn", format_currency(unpaid_comm) + " VNĐ")
 
     # --- Doanh thu 12 tháng gần nhất ---
@@ -80,20 +83,22 @@ def render(ctx):
             by_customer[(o.get("customer") or {}).get("name", "")] += safe_float(fin.get("total"))
         with c1:
             st.subheader("Doanh thu theo nhân viên")
-            st.dataframe(pd.DataFrame(
+            st.dataframe(fmt_money(pd.DataFrame(
                 [{"Nhân viên": k, "Doanh thu": v} for k, v in
-                 sorted(by_staff.items(), key=lambda x: -x[1])]),
+                 sorted(by_staff.items(), key=lambda x: -x[1])]), ["Doanh thu"]),
                 use_container_width=True, hide_index=True)
         with c2:
             st.subheader("Khách hàng lớn nhất")
-            st.dataframe(pd.DataFrame(
+            st.dataframe(fmt_money(pd.DataFrame(
                 [{"Khách hàng": k, "Doanh thu": v} for k, v in
-                 sorted(by_customer.items(), key=lambda x: -x[1])[:10]]),
+                 sorted(by_customer.items(), key=lambda x: -x[1])[:10]]), ["Doanh thu"]),
                 use_container_width=True, hide_index=True)
 
     # --- Công nợ & tuổi nợ ---
-    debt_orders = [o for o in orders if safe_float((o.get("financial") or {}).get("debt")) > 0]
+    debt_orders = [o for o in orders if o.get("status") in DEBT_STATUSES
+                   and safe_float((o.get("financial") or {}).get("debt")) > 0]
     st.subheader(f"💳 Công nợ ({len(debt_orders)} đơn, {format_currency(total_debt)} VNĐ)")
+    st.caption("Tính tất cả trạng thái trừ Báo giá và Thiết kế.")
     if debt_orders:
         rows = []
         buckets = {"0-30 ngày": 0.0, "31-60 ngày": 0.0, "61-90 ngày": 0.0, "Trên 90 ngày": 0.0}
@@ -124,7 +129,8 @@ def render(ctx):
         for col, (label, value) in zip(bcols, buckets.items()):
             col.metric(label, format_currency(value) + " VNĐ")
         debt_df = pd.DataFrame(rows).sort_values("Tuổi nợ (ngày)", ascending=False)
-        st.dataframe(debt_df, use_container_width=True, hide_index=True)
+        st.dataframe(fmt_money(debt_df, ["Tổng tiền", "Đã thu", "Còn nợ"]),
+                     use_container_width=True, hide_index=True)
         dc1, dc2 = st.columns(2)
         dc1.download_button("⬇️ Xuất Excel công nợ", data=excel_bytes(debt_df, "CongNo"),
                             file_name="cong_no.xlsx",
@@ -172,14 +178,17 @@ def render(ctx):
 def _commission_section(ctx, orders):
     st.subheader("🎁 Chi hoa hồng")
     unpaid = [o for o in orders
-              if (o.get("financial") or {}).get("commission_status") == "Chưa chi"
+              if o.get("status") == COMMISSION_UNPAID_STATUS
+              and str(o.get("payment_status", "")).strip() != "Đã TT"
+              and (o.get("financial") or {}).get("commission_status") == "Chưa chi"
               and safe_float((o.get("financial") or {}).get("total_comm")) > 0]
     if not unpaid:
-        st.info("Không có hoa hồng nào đang chờ chi.")
+        st.info("Không có đơn Hoàn thành nào đang chờ chi hoa hồng.")
         return
 
     # --- Bảng tổng kết theo nhân viên ---
     st.markdown("**Tổng kết hoa hồng chưa chi theo nhân viên**")
+    st.caption("Chỉ hiện đơn Hoàn thành mà khách chưa thanh toán đủ (Chưa TT / Cọc/Còn nợ).")
     summary = defaultdict(lambda: {"count": 0, "total": 0.0})
     for o in unpaid:
         fin = o.get("financial") or {}
@@ -192,7 +201,8 @@ def _commission_section(ctx, orders):
         "Tổng hoa hồng chưa chi": data["total"],
     } for name, data in sorted(summary.items(), key=lambda x: -x[1]["total"])]
     summary_df = pd.DataFrame(summary_rows)
-    st.dataframe(summary_df, use_container_width=True, hide_index=True)
+    st.dataframe(fmt_money(summary_df, ["Tổng hoa hồng chưa chi"]),
+                 use_container_width=True, hide_index=True)
     grand_unpaid = sum(r["Tổng hoa hồng chưa chi"] for r in summary_rows)
     st.markdown(f"Tổng hoa hồng chưa chi toàn công ty: **{format_currency(grand_unpaid)} VNĐ**")
 
@@ -224,7 +234,7 @@ def _commission_section(ctx, orders):
         st.info("Không có đơn nào khớp bộ lọc thanh toán.")
         return
     df = pd.DataFrame(rows)
-    st.dataframe(df, use_container_width=True, hide_index=True)
+    st.dataframe(fmt_money(df, ["Hoa hồng"]), use_container_width=True, hide_index=True)
     ec1, ec2 = st.columns(2)
     ec1.download_button("⬇️ Xuất Excel hoa hồng", data=excel_bytes(df, "HoaHong"),
                         file_name="hoa_hong_chua_chi.xlsx",

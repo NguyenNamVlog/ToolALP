@@ -8,6 +8,7 @@ import streamlit as st
 from core import db
 from core.config import can
 from core.utils import format_currency, safe_float
+from views.common import fmt_money
 
 
 def _compute(pre_tax, actual, vat_rate, pit_tax):
@@ -30,10 +31,10 @@ def render(ctx):
             with st.form("extra_add", clear_on_submit=True):
                 customer = st.text_input("Tên khách hàng")
                 f1, f2, f3, f4 = st.columns(4)
-                pre_tax = f1.number_input("Giá trước thuế", min_value=0.0, step=1000.0)
-                actual = f2.number_input("Thực tế đã làm", min_value=0.0, step=1000.0)
+                pre_tax = f1.number_input("Giá trước thuế", min_value=0.0, step=1000.0, format="%.0f")
+                actual = f2.number_input("Thực tế đã làm", min_value=0.0, step=1000.0, format="%.0f")
                 vat_rate = f3.number_input("VAT %", min_value=0.0, max_value=100.0, value=8.0)
-                pit_tax = f4.number_input("Thuế TNCN", min_value=0.0, step=1000.0)
+                pit_tax = f4.number_input("Thuế TNCN", min_value=0.0, step=1000.0, format="%.0f")
                 submitted = st.form_submit_button("💾 Lưu khoản", type="primary")
             if submitted:
                 if not customer.strip():
@@ -71,7 +72,8 @@ def render(ctx):
         "Hoàn tiền": safe_float(r.get("refund")),
         "Trạng thái": r.get("status", ""),
     } for r in records])
-    st.dataframe(df, use_container_width=True, hide_index=True)
+    st.dataframe(fmt_money(df, ["Trước thuế", "Thực tế", "Chưa làm", "Thuế TNCN", "Hoàn tiền"]),
+                 use_container_width=True, hide_index=True)
     pending_total = df.loc[df["Trạng thái"] == "Chưa chi", "Hoàn tiền"].sum()
     st.caption(f"Tổng chờ chi: {format_currency(pending_total)} VNĐ")
 

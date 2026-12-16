@@ -17,7 +17,7 @@ from core.config import COMPANY, COMPETITIVE_FACTORS, can
 from core.docx_gen import build_quote_docx
 from core.pdf_gen import build_quote_pdf
 from core.utils import competitive_unit_prices, format_currency, remove_accents, safe_float
-from views.common import cart_editor, customer_picker, reset_cart
+from views.common import cart_editor, customer_picker, fmt_money, reset_cart
 
 
 def _slug(text):
@@ -135,7 +135,8 @@ def render(ctx):
             "Đơn vị 2 (×1.1)": comp_items[0][i]["price"],
             "Đơn vị 3 (×1.15)": comp_items[1][i]["price"],
         } for i, it in enumerate(items)])
-        st.dataframe(compare_df, use_container_width=True, hide_index=True)
+        st.dataframe(fmt_money(compare_df, ["SL", "An Lộc Phát", "Đơn vị 2 (×1.1)", "Đơn vị 3 (×1.15)"]),
+                     use_container_width=True, hide_index=True)
         g0, g1, g2 = grand_of(items), grand_of(comp_items[0]), grand_of(comp_items[1])
         c1, c2, c3 = st.columns(3)
         c1.metric("Tổng An Lộc Phát (gồm VAT)", format_currency(g0) + " VNĐ")
