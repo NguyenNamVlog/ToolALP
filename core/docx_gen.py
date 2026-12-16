@@ -274,3 +274,123 @@ def build_contract_bundle(d):
 
 # Giữ tên hàm cũ để tương thích nếu nơi khác import
 create_contract_bundle = build_contract_bundle
+
+
+# ---------------------------------------------------------------- báo giá / phiếu giao (Word)
+def _company_header_docx(doc, company):
+    _p(doc, str(company.get("name", "")).upper(), bold=True,
+       align=WD_ALIGN_PARAGRAPH.CENTER, size=14, space_after=0)
+    if company.get("address"):
+        _p(doc, f"Địa chỉ: {company['address']}", align=WD_ALIGN_PARAGRAPH.CENTER, size=11, space_after=0)
+    contact = "  |  ".join(filter(None, [
+        f"MST: {company['mst']}" if company.get("mst") else "",
+        f"Điện thoại: {company['phone']}" if company.get("phone") else "",
+        f"Email: {company['email']}" if company.get("email") else "",
+    ]))
+    if contact:
+        _p(doc, contact, align=WD_ALIGN_PARAGRAPH.CENTER, size=11, space_after=0)
+    if company.get("bank_no"):
+        bank = f"Số tài khoản: {company['bank_no']}"
+        if company.get("bank_name"):
+            bank += f" tại {company['bank_name']}"
+        _p(doc, bank, align=WD_ALIGN_PARAGRAPH.CENTER, size=11, space_after=2)
+    _p(doc, "------------------------------------------------------------",
+       align=WD_ALIGN_PARAGRAPH.CENTER, space_after=6)
+
+
+def _customer_docx(doc, customer):
+    _p(doc, f"Kính gửi: {str(customer.get('name', '')).upper()}", bold=True)
+    if customer.get("contact"):
+        _p(doc, f"Người nhận: {customer['contact']}")
+    if customer.get("address"):
+        _p(doc, f"Địa chỉ: {customer['address']}")
+    if customer.get("phone"):
+        _p(doc, f"Điện thoại: {customer['phone']}")
+    if customer.get("mst"):
+        _p(doc, f"Mã số thuế: {customer['mst']}")
+
+
+def build_quote_docx(company, customer, items, number="", date_str="",
+                     title="BÁO GIÁ", intro=None, terms=None):
+    """Bản Word của báo giá — cùng nội dung với bản PDF."""
+    from core.pdf_gen import DEFAULT_TERMS
+    doc = _setup_doc()
+    _company_header_docx(doc, company)
+    _p(doc, title, bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, size=18, space_after=0)
+    meta = "   |   ".join(filter(None, [
+        f"Số: {number}" if number else "",
+        f"Ngày: {date_str}" if date_str else "",
+    ]))
+    if meta:
+        _p(doc, meta, align=WD_ALIGN_PARAGRAPH.RIGHT, size=11)
+    _customer_docx(doc, customer or {})
+    if intro:
+        _p(doc, intro)
+    _items_table(doc, items, with_price=True)
+    subtotal = sum(safe_float(it.get("qty")) * safe_float(it.get("price")) for it in items)
+    vat_total = sum(safe_float(it.get("qty")) * safe_float(it.get("price"))
+                    * safe_float(it.get("vat_rate", 0)) / 100 for it in items)
+    rates = sorted({safe_float(it.get("vat_rate", 0)) for it in items})
+    vat_label = "Thuế GTGT" + (f" ({format_currency(rates[0])}%)" if len(rates) == 1 else "")
+    _p(doc, f"Cộng tiền hàng: {format_currency(subtotal)} VNĐ")
+    _p(doc, f"{vat_label}: {format_currency(vat_total)} VNĐ")
+    _p(doc, f"TỔNG THANH TOÁN: {format_currency(subtotal + vat_total)} VNĐ", bold=True)
+    _p(doc, f"Bằng chữ: {read_money_vietnamese(subtotal + vat_total)}", italic=True)
+    terms = DEFAULT_TERMS if terms is None else terms
+    if terms:
+        _p(doc, "Điều khoản:", bold=True)
+        for term in terms:
+            _p(doc, f"- {term}", size=12)
+    _signature(doc, "XÁC NHẬN CỦA KHÁCH HÀNG", "ĐẠI DIỆN ĐƠN VỊ BÁO GIÁ",
+               right_name=company.get("rep_name", ""))
+    buffer = io.BytesIO()
+    doc.save(buffer)
+    return buffer.getvalue()
+
+
+def build_delivery_docx(customer, items, number="", date_str=""):
+    """Bản Word của phiếu giao hàng An Lộc Phát."""
+    doc = _setup_doc()
+    _company_header_docx(doc, COMPANY)
+    _p(doc, "PHIẾU GIAO HÀNG", bold=True, align=WD_ALIGN_PARAGRAPH.CENTER,
+       size=18, space_after=0)
+    meta = "   |   ".join(filter(None, [
+        f"Số: {number}" if number else "",
+        f"Ngày: {date_str}" if date_str else "",
+    ]))
+    if meta:
+        _p(doc, meta, align=WD_ALIGN_PARAGRAPH.RIGHT, size=11)
+    _customer_docx(doc, customer or {})
+    _items_table(doc, items, with_price=False)
+    _signature(doc, "ĐẠI DIỆN BÊN NHẬN", "ĐẠI DIỆN BÊN GIAO")
+    buffer = io.BytesIO()
+    doc.save(buffer)
+    return buffer.getvalue()
+
+
+def build_report_docx(title, headers, rows, subtitle=None, footer_line=None):
+    """Báo cáo Word dạng bảng: tiêu đề + bảng dữ liệu + dòng tổng kết."""
+    doc = _setup_doc()
+    _company_header_docx(doc, COMPANY)
+    _p(doc, title, bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, size=16, space_after=0)
+    if subtitle:
+        _p(doc, subtitle, italic=True, align=WD_ALIGN_PARAGRAPH.CENTER, size=11)
+    table = doc.add_table(rows=1, cols=len(headers))
+    table.style = "Table Grid"
+    table.alignment = WD_TABLE_ALIGNMENT.CENTER
+    for i, h in enumerate(headers):
+        cell = table.rows[0].cells[i]
+        run = cell.paragraphs[0].add_run(str(h))
+        run.bold = True
+        run.font.size = Pt(11)
+        cell.paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
+    for row in rows:
+        cells = table.add_row().cells
+        for i, value in enumerate(row):
+            run = cells[i].paragraphs[0].add_run(str(value))
+            run.font.size = Pt(11)
+    if footer_line:
+        _p(doc, footer_line, bold=True)
+    buffer = io.BytesIO()
+    doc.save(buffer)
+    return buffer.getvalue()

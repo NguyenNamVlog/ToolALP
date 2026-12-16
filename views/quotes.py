@@ -5,6 +5,7 @@ import streamlit as st
 
 from core import db
 from core.config import COMPANY, STAFF_OPTIONS, USERNAME_TO_STAFF, commission_rate
+from core.docx_gen import build_quote_docx
 from core.pdf_gen import build_quote_pdf
 from core.utils import format_currency
 from views.common import cart_editor, customer_picker, reset_cart, totals_preview
@@ -34,7 +35,7 @@ def render(ctx):
             (f"Hoa hồng {staff} ({int(rate * 100)}% LN)", commission),
         ])
 
-    if st.button("💾 Lưu báo giá & tạo PDF", type="primary", use_container_width=True):
+    if st.button("💾 Lưu báo giá & tạo file PDF/Word", type="primary", use_container_width=True):
         if not customer["name"]:
             st.warning("Vui lòng nhập tên khách hàng.")
             return
@@ -46,7 +47,7 @@ def render(ctx):
             "order_id": db.gen_order_id(),
             "date": quote_date.strftime("%Y-%m-%d"),
             "status": "Báo giá",
-            "payment_status": "Chưa thanh toán",
+            "payment_status": "Chưa TT",
             "customer": {
                 "name": customer["name"],
                 "phone": customer["phone"],
@@ -73,24 +74,39 @@ def render(ctx):
         db.audit(username, "Tạo báo giá",
                  f"{order_id} - {customer['name']} - {format_currency(totals['grand'])} VNĐ")
 
+        intro = f"{COMPANY['short_name']} trân trọng gửi Quý khách báo giá các hạng mục sau:"
         pdf_bytes = build_quote_pdf(
             COMPANY, order["customer"], items,
             number=order_id,
             date_str=quote_date.strftime("%d/%m/%Y"),
-            intro=f"{COMPANY['short_name']} trân trọng gửi Quý khách báo giá các hạng mục sau:",
+            intro=intro,
             show_stamp=True, use_header_image=True,
         )
-        st.session_state["last_quote_pdf"] = (order_id, pdf_bytes)
+        docx_bytes = build_quote_docx(
+            COMPANY, order["customer"], items,
+            number=order_id,
+            date_str=quote_date.strftime("%d/%m/%Y"),
+            intro=intro,
+        )
+        st.session_state["last_quote_files"] = (order_id, pdf_bytes, docx_bytes)
         st.success(f"Đã lưu báo giá {order_id} cho khách {customer['name']} "
                    f"- Tổng {format_currency(totals['grand'])} VNĐ.")
         reset_cart("quote")
 
-    if "last_quote_pdf" in st.session_state:
-        order_id, pdf_bytes = st.session_state["last_quote_pdf"]
-        st.download_button(
+    if "last_quote_files" in st.session_state:
+        order_id, pdf_bytes, docx_bytes = st.session_state["last_quote_files"]
+        c1, c2 = st.columns(2)
+        c1.download_button(
             f"⬇️ Tải PDF báo giá {order_id}",
             data=pdf_bytes,
             file_name=f"BaoGia_{order_id.replace('/', '-')}.pdf",
             mime="application/pdf",
+            use_container_width=True,
+        )
+        c2.download_button(
+            f"⬇️ Tải Word báo giá {order_id}",
+            data=docx_bytes,
+            file_name=f"BaoGia_{order_id.replace('/', '-')}.docx",
+            mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
             use_container_width=True,
         )

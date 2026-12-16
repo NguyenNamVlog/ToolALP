@@ -8,6 +8,7 @@ import streamlit as st
 
 from core import db
 from core.config import can
+from core.docx_gen import build_report_docx
 from core.utils import format_currency, parse_date, safe_float
 from views.common import excel_bytes
 
@@ -124,9 +125,23 @@ def render(ctx):
             col.metric(label, format_currency(value) + " VNĐ")
         debt_df = pd.DataFrame(rows).sort_values("Tuổi nợ (ngày)", ascending=False)
         st.dataframe(debt_df, use_container_width=True, hide_index=True)
-        st.download_button("⬇️ Xuất Excel công nợ", data=excel_bytes(debt_df, "CongNo"),
-                           file_name="cong_no.xlsx",
-                           mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        dc1, dc2 = st.columns(2)
+        dc1.download_button("⬇️ Xuất Excel công nợ", data=excel_bytes(debt_df, "CongNo"),
+                            file_name="cong_no.xlsx",
+                            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                            use_container_width=True)
+        dc2.download_button(
+            "⬇️ Xuất Word công nợ",
+            data=build_report_docx(
+                "BÁO CÁO CÔNG NỢ",
+                list(debt_df.columns),
+                [[format_currency(v) if isinstance(v, (int, float)) else v
+                  for v in row] for row in debt_df.itertuples(index=False)],
+                subtitle=f"Ngày xuất: {today.strftime('%d/%m/%Y')}",
+                footer_line=f"Tổng công nợ: {format_currency(total_debt)} VNĐ"),
+            file_name="bao_cao_cong_no.docx",
+            mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            use_container_width=True)
     else:
         st.success("Không có công nợ tồn đọng.")
 
@@ -162,6 +177,41 @@ def _commission_section(ctx, orders):
     if not unpaid:
         st.info("Không có hoa hồng nào đang chờ chi.")
         return
+
+    # --- Bảng tổng kết theo nhân viên ---
+    st.markdown("**Tổng kết hoa hồng chưa chi theo nhân viên**")
+    summary = defaultdict(lambda: {"count": 0, "total": 0.0})
+    for o in unpaid:
+        fin = o.get("financial") or {}
+        staff_name = fin.get("staff", "Khác")
+        summary[staff_name]["count"] += 1
+        summary[staff_name]["total"] += safe_float(fin.get("total_comm"))
+    summary_rows = [{
+        "Nhân viên": name,
+        "Số đơn chưa chi": data["count"],
+        "Tổng hoa hồng chưa chi": data["total"],
+    } for name, data in sorted(summary.items(), key=lambda x: -x[1]["total"])]
+    summary_df = pd.DataFrame(summary_rows)
+    st.dataframe(summary_df, use_container_width=True, hide_index=True)
+    grand_unpaid = sum(r["Tổng hoa hồng chưa chi"] for r in summary_rows)
+    st.markdown(f"Tổng hoa hồng chưa chi toàn công ty: **{format_currency(grand_unpaid)} VNĐ**")
+
+    # --- Bảng chi tiết + lọc theo trạng thái thanh toán của đơn ---
+    st.markdown("**Chi tiết hoa hồng chưa chi**")
+    pay_filter = st.selectbox(
+        "Lọc theo thanh toán của đơn",
+        ["Tất cả", "Đã TT", "Chưa TT (gồm Cọc/Còn nợ)"],
+        key="comm_pay_filter")
+
+    def pay_keep(o):
+        status = str(o.get("payment_status", "")).strip()
+        if pay_filter == "Đã TT":
+            return status == "Đã TT"
+        if pay_filter.startswith("Chưa TT"):
+            return status != "Đã TT"
+        return True
+
+    detail = [o for o in unpaid if pay_keep(o)]
     rows = [{
         "Mã đơn": o.get("order_id", ""),
         "Khách hàng": (o.get("customer") or {}).get("name", ""),
@@ -169,9 +219,32 @@ def _commission_section(ctx, orders):
         "Hoa hồng": safe_float((o.get("financial") or {}).get("total_comm")),
         "Trạng thái đơn": o.get("status", ""),
         "Thanh toán": o.get("payment_status", ""),
-    } for o in unpaid]
+    } for o in detail]
+    if not rows:
+        st.info("Không có đơn nào khớp bộ lọc thanh toán.")
+        return
     df = pd.DataFrame(rows)
     st.dataframe(df, use_container_width=True, hide_index=True)
+    ec1, ec2 = st.columns(2)
+    ec1.download_button("⬇️ Xuất Excel hoa hồng", data=excel_bytes(df, "HoaHong"),
+                        file_name="hoa_hong_chua_chi.xlsx",
+                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        use_container_width=True)
+    ec2.download_button(
+        "⬇️ Xuất Word hoa hồng",
+        data=build_report_docx(
+            "BÁO CÁO HOA HỒNG CHƯA CHI",
+            list(df.columns),
+            [[format_currency(v) if isinstance(v, (int, float)) else v
+              for v in row] for row in df.itertuples(index=False)],
+            subtitle=f"Lọc thanh toán: {pay_filter} | Ngày xuất: {date.today().strftime('%d/%m/%Y')}",
+            footer_line="Tổng kết theo nhân viên: " + "; ".join(
+                f"{r['Nhân viên']}: {format_currency(r['Tổng hoa hồng chưa chi'])} VNĐ "
+                f"({r['Số đơn chưa chi']} đơn)" for r in summary_rows)
+            + f" | Tổng cộng: {format_currency(grand_unpaid)} VNĐ"),
+        file_name="bao_cao_hoa_hong.docx",
+        mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        use_container_width=True)
 
     labels = [f"{r['Mã đơn']} - {r['Nhân viên']} - {format_currency(r['Hoa hồng'])} VNĐ"
               for r in rows]

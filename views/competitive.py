@@ -14,6 +14,7 @@ import streamlit as st
 
 from core import db
 from core.config import COMPANY, COMPETITIVE_FACTORS, can
+from core.docx_gen import build_quote_docx
 from core.pdf_gen import build_quote_pdf
 from core.utils import competitive_unit_prices, format_currency, remove_accents, safe_float
 from views.common import cart_editor, customer_picker, reset_cart
@@ -165,7 +166,7 @@ def render(ctx):
     with tab_3:
         company3, meta3 = _competitor_form("3", COMPETITIVE_FACTORS[1])
 
-    if st.button("📄 Tạo 3 bản báo giá PDF", type="primary", use_container_width=True):
+    if st.button("📄 Tạo 3 bản báo giá (PDF + Word)", type="primary", use_container_width=True):
         problems = []
         if not customer["name"]:
             problems.append("thiếu tên khách hàng nhận báo giá")
@@ -179,27 +180,39 @@ def render(ctx):
             st.warning("Chưa tạo được: " + "; ".join(problems) + ".")
             return
 
+        alp_intro = f"{COMPANY['short_name']} trân trọng gửi Quý khách báo giá các hạng mục sau:"
+        alp_terms = _terms(alp_validity, alp_delivery.strip(), alp_payment.strip())
+        intro2 = f"{company2['name']} trân trọng gửi Quý khách báo giá các hạng mục sau:"
+        intro3 = f"{company3['name']} trân trọng gửi Quý khách báo giá các hạng mục sau:"
         pdf_alp = build_quote_pdf(
             COMPANY, customer, items, number=alp_number.strip(),
-            date_str=alp_date.strftime("%d/%m/%Y"),
-            intro=f"{COMPANY['short_name']} trân trọng gửi Quý khách báo giá các hạng mục sau:",
-            terms=_terms(alp_validity, alp_delivery.strip(), alp_payment.strip()),
-            show_stamp=True, use_header_image=True)
+            date_str=alp_date.strftime("%d/%m/%Y"), intro=alp_intro,
+            terms=alp_terms, show_stamp=True, use_header_image=True)
         pdf_2 = build_quote_pdf(
             company2, customer, comp_items[0], number=meta2["number"],
-            date_str=meta2["date"].strftime("%d/%m/%Y"),
-            intro=f"{company2['name']} trân trọng gửi Quý khách báo giá các hạng mục sau:",
+            date_str=meta2["date"].strftime("%d/%m/%Y"), intro=intro2,
             terms=meta2["terms"])
         pdf_3 = build_quote_pdf(
             company3, customer, comp_items[1], number=meta3["number"],
-            date_str=meta3["date"].strftime("%d/%m/%Y"),
-            intro=f"{company3['name']} trân trọng gửi Quý khách báo giá các hạng mục sau:",
+            date_str=meta3["date"].strftime("%d/%m/%Y"), intro=intro3,
             terms=meta3["terms"])
+        docx_alp = build_quote_docx(
+            COMPANY, customer, items, number=alp_number.strip(),
+            date_str=alp_date.strftime("%d/%m/%Y"), intro=alp_intro, terms=alp_terms)
+        docx_2 = build_quote_docx(
+            company2, customer, comp_items[0], number=meta2["number"],
+            date_str=meta2["date"].strftime("%d/%m/%Y"), intro=intro2, terms=meta2["terms"])
+        docx_3 = build_quote_docx(
+            company3, customer, comp_items[1], number=meta3["number"],
+            date_str=meta3["date"].strftime("%d/%m/%Y"), intro=intro3, terms=meta3["terms"])
 
         files = [
             (f"BaoGia_AnLocPhat_{_slug(alp_number)}.pdf", pdf_alp),
             (f"BaoGia_{_slug(company2['name'])}.pdf", pdf_2),
             (f"BaoGia_{_slug(company3['name'])}.pdf", pdf_3),
+            (f"BaoGia_AnLocPhat_{_slug(alp_number)}.docx", docx_alp),
+            (f"BaoGia_{_slug(company2['name'])}.docx", docx_2),
+            (f"BaoGia_{_slug(company3['name'])}.docx", docx_3),
         ]
         zip_buffer = io.BytesIO()
         with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zf:
@@ -210,15 +223,17 @@ def render(ctx):
         db.audit(ctx["username"], "Xuất báo giá cạnh tranh",
                  f"Khách {customer['name']}, tổng An Lộc Phát "
                  f"{format_currency(grand_of(items))} VNĐ")
-        st.success("Đã tạo xong 3 bản báo giá. Tải xuống bên dưới.")
+        st.success("Đã tạo xong 3 bản báo giá (PDF + Word). Tải xuống bên dưới.")
 
     if "competitive_files" in st.session_state:
         st.subheader("Tải xuống")
         for filename, data in st.session_state["competitive_files"]:
+            mime = ("application/pdf" if filename.endswith(".pdf")
+                    else "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
             st.download_button(f"⬇️ {filename}", data=data, file_name=filename,
-                               mime="application/pdf", use_container_width=True,
+                               mime=mime, use_container_width=True,
                                key=f"dl_{filename}")
-        st.download_button("⬇️ Tải cả 3 bản (.zip)",
+        st.download_button("⬇️ Tải tất cả PDF + Word (.zip)",
                            data=st.session_state["competitive_zip"],
                            file_name="BaoGiaCanhTranh.zip", mime="application/zip",
                            use_container_width=True)
