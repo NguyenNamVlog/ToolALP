@@ -1,0 +1,9 @@
+streamlit>=1.37
+pandas
+plotly
+gspread
+google-auth
+fpdf2
+num2words
+python-docx
+openpyxl
