@@ -234,15 +234,16 @@ def build_contract_bundle(d):
 
     # ---------------- 1. HỢP ĐỒNG MUA BÁN ----------------
     _header(doc)
-    _p(doc, "HỢP ĐỒNG MUA BÁN", bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, size=16)
+    _p(doc, "HỢP ĐỒNG CUNG CẤP HÀNG HÓA, DỊCH VỤ", bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, size=16)
     _p(doc, f"Số: {d.get('so_hd', '')}", align=WD_ALIGN_PARAGRAPH.CENTER)
     _date_line(doc, d)
-    _p(doc, "Căn cứ Bộ luật Dân sự năm 2015 và các văn bản pháp luật liên quan;")
-    _p(doc, "Căn cứ nhu cầu và khả năng của hai bên;")
-    _p(doc, "Hôm nay, chúng tôi gồm có:")
+    _p(doc, "- Căn cứ Bộ luật Dân sự số 91/2015/QH13 ngày 24/11/2015 và các văn bản pháp luật liên quan;")
+    _p(doc, "- Căn cứ Luật Thương mại số 36/2005/QH11 ngày 14/06/2005 và các văn bản pháp luật liên quan;")
+    _p(doc, "- Căn cứ nhu cầu và khả năng của hai bên;")
+    _p(doc, "Hôm nay, chúng tôi gồm có:, italic=True ")
     _buyer_block(doc, d)
     _seller_block(doc)
-    _p(doc, "Hai bên thống nhất ký kết hợp đồng với các điều khoản sau:")
+    _p(doc, "Hai bên thống nhất ký kết hợp đồng với các điều khoản sau:, italic=True ")
     _p(doc, "ĐIỀU 1: NỘI DUNG HỢP ĐỒNG", bold=True)
     _p(doc, "Bên B đồng ý bán và Bên A đồng ý mua các hàng hóa/dịch vụ sau:")
     _items_table(doc, items, with_price=True)
@@ -250,20 +251,36 @@ def build_contract_bundle(d):
     _p(doc, "ĐIỀU 2: THỜI GIAN VÀ ĐỊA ĐIỂM GIAO HÀNG", bold=True)
     _p(doc, f"Thời gian giao hàng: {d.get('thoi_gian_giao', '')}")
     _p(doc, f"Địa điểm giao hàng: {d.get('dia_diem_giao', '')}")
+    _p(doc, "- Bên Mua: có trách nhiệm kiểm tra hàng hóa khi nhận. Mọi sự thiếu sót hoặc hư hỏng phải được lập biên bản và có thông báo cho Bên Bán trong vòng 2 ngày làm việc.")
     _p(doc, "ĐIỀU 3: THANH TOÁN", bold=True)
     _p(doc, f"Đợt 1: Bên A thanh toán {format_currency(d.get('dot1_pct', 0))}% giá trị hợp đồng, "
             f"tương ứng {format_currency(d.get('dot1_amt', 0))} VNĐ ngay sau khi ký hợp đồng.")
     _p(doc, f"Đợt 2: Bên A thanh toán {format_currency(d.get('dot2_pct', 0))}% còn lại, "
-            f"tương ứng {format_currency(d.get('dot2_amt', 0))} VNĐ sau khi giao hàng và nghiệm thu.")
+            f"tương ứng {format_currency(d.get('dot2_amt', 0))} VNĐ ,Sau khi Bên Mua nhận đủ hàng hóa, xác nhận chất lượng, nghiệm thu và Bên Bán cung cấp hóa đơn tài chính hợp pháp cho Bên Mua.")
     _p(doc, f"Hình thức thanh toán: chuyển khoản vào tài khoản {COMPANY['bank_no']} "
             f"tại {COMPANY['bank_name']} hoặc tiền mặt.")
-    _p(doc, "ĐIỀU 4: TRÁCH NHIỆM CỦA CÁC BÊN", bold=True)
-    _p(doc, "Bên B cam kết giao hàng đúng số lượng, chất lượng và thời gian đã thỏa thuận. "
-            "Bên A cam kết thanh toán đúng hạn theo Điều 3.")
-    _p(doc, "ĐIỀU 5: ĐIỀU KHOẢN CHUNG", bold=True)
-    _p(doc, "Hợp đồng có hiệu lực kể từ ngày ký. Mọi tranh chấp phát sinh sẽ được giải quyết "
-            "thông qua thương lượng; nếu không thành, đưa ra Tòa án có thẩm quyền. "
-            "Hợp đồng được lập thành 02 bản, mỗi bên giữ 01 bản có giá trị pháp lý như nhau.")
+    _p(doc, "ĐIỀU 4: CHẤT LƯỢNG HÀNG HÓA, DỊCH VỤ", bold=True)
+    _p(doc, "Hàng hóa do Bên Bán cung cấp phải đảm bảo đúng các tiêu chuẩn kỹ thuật, quy cách như mô tả trong Điều 1 của hợp đồng. "
+            "Bên Mua cam kết thanh toán đúng hạn theo Điều 3.")
+    _p(doc, "ĐIỀU 5: TRÁCH NHIỆM CỦA CÁC BÊN", bold=True)
+    _p(doc, "1. Trách nhiệm Bên Bán:"
+             "  Cung cấp hàng hóa đúng chủng loại, số lượng, chất lượng, tiêu chuẩn kỹ thuật và thời gian theo thỏa thuận.")
+    _p(doc, "2. Trách nhiệm Bên Mua:"
+	            "- Thanh toán đầy đủ và đúng hạn cho Bên Bán theo thỏa thuận."
+	            "- Nhận hàng hóa theo đúng địa điểm và thời gian đã thỏa thuận. Khi nhận hàng, bên mua có trách nhiệm kiểm tra chất lượng, quy cách hàng hóa tại chỗ. Nếu phát hiện hàng thiếu hoặc không đúng tiêu chuẩn chất lượng v.v… thì lập biên bản tại chỗ, yêu cầu bên bán xác nhận."
+	            "- Cung cấp đầy đủ thông tin cần thiết cho Bên Bán để thực hiện hợp đồng.")
+    _p(doc, "ĐIỀU 6: PHẠT KHI VI PHẠM HỢP ĐỒNG", bold=True)
+    _p(doc, "1. Hai bên không được tự ý hủy bỏ hợp đồng khi không có sự bàn bạc, thỏa thuận giữa hai bên."
+            "2. Nếu bên A giao hàng chậm trễ tiến độ như đã cam kết thì phải chịu bền bù 1%/tuần trên tổng giá trị hàng giao chậm nhưng không quá 8% tổng giá trị phần nghĩa vụ hợp đồng vi phạm. Không áp dụng phạt chậm hoặc trễ tiến độ trong các trường hợp bất khả kháng như chiến tranh, bạo loạn, dịch bệnh, đình công, thiên tai, lũ lụt gây ảnh hưởng đến tiến độ vận chuyển hàng hóa… "
+            "3. Nếu Bên B chậm thanh toán cho Bên A thì phải chịu đền bù 1% / tuần trên tổng giá trị chậm thanh toán nhưng không quá 8% tổng giá trị phần nghĩa vụ hợp đồng bị vi phạm.")
+    _p(doc, "ĐIỀU 7: BẤT KHẢ KHÁNG VÀ GIẢI QUYẾT TRANH CHẤP", bold=True)
+    _p(doc, "1. Bất khả kháng nghĩa là các sự kiện xảy ra một cách khách quan, không thể lường trước được và không thể khắc phục được mặc dù đã áp dụng mọi biện pháp cần thiết trong khả năng cho phép, một trong các Bên vẫn không có khả năng thực hiện được nghĩa vụ của mình theo Hợp đồng này; gồm nhưng không giới hạn ở: thiên tai, hỏa hoạn, lũ lụt, chiến tranh, can thiệp của chính quyền bằng vũ trang, cản trở giao thông vận tải và các sự kiện khác tương tự."
+	        "2. Khi xảy ra sự kiện bất khả kháng, bên gặp phải bất khả kháng phải thông báo cho bên kia tình trạng thực tế, đề xuất phương án xử lý và nỗ lực giảm thiểu tổn thất, thiệt hại đến mức thấp nhất có thể."
+	        "3. Trừ trường hợp bất khả kháng, hai bên phải thực hiện đầy đủ và đúng thời hạn các nội dung của hợp đồng này. Trong quá trình thực hiện hợp đồng, nếu có vướng mắc từ bất kỳ bên nào, hai bên sẽ cùng nhau giải quyết trên tinh thần hợp tác. Trong trường hợp không tự giải quyết được, hai bên thống nhất đưa ra giải quyết tại Tòa án Nhân dân có thẩm quyền tại nơi thực hiện hợp đồng.")
+     _p(doc, "ĐIỀU 8: ĐIỀU 8. ĐIỀU KHOẢN CHUNG", bold=True)
+     _p(doc,"- Hợp đồng này có hiệu lực kể từ ngày ký và chấm dứt khi hai bên hoàn thành nghĩa vụ của mình. "
+            "- Mọi sửa đổi, bổ sung hợp đồng phải được lập thành văn bản và có chữ ký của đại diện hai bên "
+            "- Hợp đồng được lập thành 04 bản, mỗi bên giữ 02 bản có giá trị pháp lý như nhau.")
     _signature(doc, "ĐẠI DIỆN BÊN A", "ĐẠI DIỆN BÊN B", left_name=str(d.get("nguoi_dd", "")))
     doc.add_page_break()
 
