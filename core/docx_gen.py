@@ -17,7 +17,7 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Cm, Pt
 
-from core.config import COMPANY, LOGO_IMAGE
+from core.config import COMPANY, LETTERHEAD_IMAGE, LOGO_IMAGE
 from core.utils import format_currency, read_money_vietnamese, safe_float
 
 
@@ -226,130 +226,346 @@ def _date_line(doc, d):
            italic=True, align=WD_ALIGN_PARAGRAPH.RIGHT)
 
 
+def _add_letterhead(doc):
+    """Letterhead ngang đầu trang (letter_head.png cạnh app.py) trên mọi trang."""
+    if not LETTERHEAD_IMAGE.exists():
+        return False
+    try:
+        section = doc.sections[0]
+        section.top_margin = Cm(3.4)
+        section.header_distance = Cm(0.5)
+        paragraph = section.header.paragraphs[0]
+        paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        run = paragraph.add_run()
+        run.add_picture(str(LETTERHEAD_IMAGE), width=Cm(17.0))
+        return True
+    except Exception:
+        return False
+
+
+def _cp(doc, text, bold=False, italic=False, align=None, size=11, space_after=3):
+    return _p(doc, text, bold=bold, italic=italic, align=align,
+              size=size, space_after=space_after)
+
+
+def _quoc_hieu(doc):
+    _cp(doc, "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM", bold=True,
+        align=WD_ALIGN_PARAGRAPH.CENTER, size=12, space_after=0)
+    _cp(doc, "Độc lập - Tự do - Hạnh phúc", bold=True,
+        align=WD_ALIGN_PARAGRAPH.CENTER, size=12, space_after=0)
+    _cp(doc, "-------------------", align=WD_ALIGN_PARAGRAPH.CENTER, space_after=6)
+
+
+def _doc_title(doc, title, number, subtitle=None):
+    _cp(doc, title, bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, size=14, space_after=0)
+    _cp(doc, f"Số: {number}", align=WD_ALIGN_PARAGRAPH.CENTER, space_after=0)
+    if subtitle:
+        _cp(doc, subtitle, italic=True, align=WD_ALIGN_PARAGRAPH.CENTER, space_after=6)
+    else:
+        _cp(doc, "", space_after=2)
+
+
+def _seller_party(doc):
+    _cp(doc, f"BÊN BÁN (BÊN A): {COMPANY['name']}", bold=True)
+    _cp(doc, f"• Địa chỉ trụ sở: {COMPANY['address']}")
+    _cp(doc, f"• Mã số thuế: {COMPANY['mst']}")
+    _cp(doc, f"• Điện thoại: {COMPANY['phone']}               • Email: {COMPANY['email']}")
+    _cp(doc, f"• Tài khoản ngân hàng số: {COMPANY['bank_no']} tại {COMPANY['bank_name']}")
+    _cp(doc, f"• Đại diện bởi: Ông {COMPANY['rep_name']}            • Chức vụ: {COMPANY['rep_role']}")
+
+
+def _buyer_party(doc, d):
+    _cp(doc, f"BÊN MUA (BÊN B): {str(d.get('ten_kh', '')).upper()}", bold=True)
+    _cp(doc, f"• Địa chỉ trụ sở: {d.get('dia_chi_kh', '')}")
+    _cp(doc, f"• Mã số thuế: {d.get('mst_kh', '')}")
+    _cp(doc, f"• Điện thoại: {d.get('sdt_kh', '')}               • Email: {d.get('email_kh', '')}")
+    _cp(doc, f"• Tài khoản ngân hàng số: {d.get('stk_kh', '')} tại Ngân hàng: {d.get('ngan_hang_kh', '')}")
+    _cp(doc, f"• Đại diện bởi: {str(d.get('nguoi_dd', '')).upper()}            • Chức vụ: {d.get('chuc_vu', '')}")
+
+
+def _sign_table(doc, left_title, right_title, d, left_note="(Ký tên, đóng dấu)",
+                right_note="(Ký tên, đóng dấu)"):
+    table = doc.add_table(rows=1, cols=2)
+    table.autofit = True
+    for cell, title, note, name in (
+        (table.rows[0].cells[0], left_title, left_note, COMPANY["rep_name"]),
+        (table.rows[0].cells[1], right_title, right_note, str(d.get("nguoi_dd", "")).upper()),
+    ):
+        p1 = cell.paragraphs[0]
+        run = p1.add_run(title)
+        run.bold = True
+        run.font.size = Pt(11)
+        p1.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        if note:
+            p2 = cell.add_paragraph()
+            run2 = p2.add_run(note)
+            run2.italic = True
+            run2.font.size = Pt(11)
+            p2.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        for _ in range(4):
+            cell.add_paragraph()
+        p3 = cell.add_paragraph()
+        run3 = p3.add_run(name)
+        run3.bold = True
+        run3.font.size = Pt(11)
+        p3.alignment = WD_ALIGN_PARAGRAPH.CENTER
+
+
+def _grid_table(doc, headers, rows, widths, aligns=None, total_row=None):
+    ncols = len(headers) if headers else len(rows[0])
+    table = doc.add_table(rows=0, cols=ncols)
+    table.style = "Table Grid"
+    table.alignment = WD_TABLE_ALIGNMENT.CENTER
+    table.autofit = False
+    if headers:
+        table.add_row()
+    for i, h in enumerate(headers or []):
+        cell = table.rows[0].cells[i]
+        cell.width = widths[i]
+        run = cell.paragraphs[0].add_run(h)
+        run.bold = True
+        run.font.size = Pt(11)
+        cell.paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
+    for row_values in rows:
+        row = table.add_row()
+        for i, v in enumerate(row_values):
+            cell = row.cells[i]
+            cell.width = widths[i]
+            run = cell.paragraphs[0].add_run(str(v))
+            run.font.size = Pt(11)
+            if aligns and aligns[i] is not None:
+                cell.paragraphs[0].alignment = aligns[i]
+    if total_row:
+        row = table.add_row()
+        label_cell = row.cells[0]
+        for i in range(1, ncols - 1):
+            label_cell = label_cell.merge(row.cells[i])
+        run = label_cell.paragraphs[0].add_run(total_row[0])
+        run.bold = True
+        run.font.size = Pt(11)
+        label_cell.paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.RIGHT
+        value_cell = row.cells[ncols - 1]
+        run = value_cell.paragraphs[0].add_run(total_row[1])
+        run.bold = True
+        run.font.size = Pt(11)
+        value_cell.paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.RIGHT
+    doc.add_paragraph().paragraph_format.space_after = Pt(2)
+    return table
+
+
+def _ngay_thang_nam(d):
+    ngay = d.get("ngay_ky")
+    if ngay:
+        return f"ngày {ngay.day} tháng {ngay.month} năm {ngay.year}"
+    return "ngày .... tháng .... năm ........"
+
+
 def build_contract_bundle(d):
-    """Trả về bytes file .docx gồm 5 văn bản, mỗi văn bản một trang riêng."""
+    """Trả về bytes file .docx gồm 5 văn bản theo mẫu hồ sơ hợp đồng An Lộc Phát:
+    HĐMB, BBGN, BBNT, ĐNTT, BBTL — mỗi văn bản một trang, có letterhead."""
     doc = _setup_doc()
-    _add_header_logo(doc)
+    if not _add_letterhead(doc):
+        _add_header_logo(doc)
     items = d.get("items", [])
+    tong = safe_float(d.get("tong_tien"))
+    dot1_pct = safe_float(d.get("dot1_pct", 50))
+    dot2_pct = safe_float(d.get("dot2_pct", 100 - dot1_pct))
+    dot1_amt = safe_float(d.get("dot1_amt", tong * dot1_pct / 100))
+    dot2_amt = safe_float(d.get("dot2_amt", tong - dot1_amt))
+    ngay = _ngay_thang_nam(d)
+    dia_diem_giao = d.get("dia_diem_giao") or d.get("dia_chi_kh", "")
+    thoi_gian_giao = d.get("thoi_gian_giao") or "5 ngày làm việc kể từ ngày hoàn tất nghĩa vụ tạm ứng"
+    center = WD_ALIGN_PARAGRAPH.CENTER
+    right = WD_ALIGN_PARAGRAPH.RIGHT
 
-    # ---------------- 1. HỢP ĐỒNG MUA BÁN ----------------
-    _header(doc)
-    _p(doc, "HỢP ĐỒNG CUNG CẤP HÀNG HÓA, DỊCH VỤ", bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, size=16)
-    _p(doc, f"Số: {d.get('so_hd', '')}", align=WD_ALIGN_PARAGRAPH.CENTER)
-    _date_line(doc, d)
-    _p(doc, "- Căn cứ Bộ luật Dân sự số 91/2015/QH13 ngày 24/11/2015 và các văn bản pháp luật liên quan;")
-    _p(doc, "- Căn cứ Luật Thương mại số 36/2005/QH11 ngày 14/06/2005 và các văn bản pháp luật liên quan;")
-    _p(doc, "- Căn cứ nhu cầu và khả năng của hai bên;")
-    _p(doc, "Hôm nay, chúng tôi gồm có:, italic=True ")
-    _buyer_block(doc, d)
-    _seller_block(doc)
-    _p(doc, "Hai bên thống nhất ký kết hợp đồng với các điều khoản sau:, italic=True ")
-    _p(doc, "ĐIỀU 1: NỘI DUNG HỢP ĐỒNG", bold=True)
-    _p(doc, "Bên B đồng ý bán và Bên A đồng ý mua các hàng hóa/dịch vụ sau:")
-    _items_table(doc, items, with_price=True)
-    _totals(doc, d)
-    _p(doc, "ĐIỀU 2: THỜI GIAN VÀ ĐỊA ĐIỂM GIAO HÀNG", bold=True)
-    _p(doc, f"Thời gian giao hàng: {d.get('thoi_gian_giao', '')}")
-    _p(doc, f"Địa điểm giao hàng: {d.get('dia_diem_giao', '')}")
-    _p(doc, "- Bên Mua: có trách nhiệm kiểm tra hàng hóa khi nhận. Mọi sự thiếu sót hoặc hư hỏng phải được lập biên bản và có thông báo cho Bên Bán trong vòng 2 ngày làm việc.")
-    _p(doc, "ĐIỀU 3: THANH TOÁN", bold=True)
-    _p(doc, f"Đợt 1: Bên A thanh toán {format_currency(d.get('dot1_pct', 0))}% giá trị hợp đồng, "
-            f"tương ứng {format_currency(d.get('dot1_amt', 0))} VNĐ ngay sau khi ký hợp đồng.")
-    _p(doc, f"Đợt 2: Bên A thanh toán {format_currency(d.get('dot2_pct', 0))}% còn lại, "
-            f"tương ứng {format_currency(d.get('dot2_amt', 0))} VNĐ ,Sau khi Bên Mua nhận đủ hàng hóa, xác nhận chất lượng, nghiệm thu và Bên Bán cung cấp hóa đơn tài chính hợp pháp cho Bên Mua.")
-    _p(doc, f"Hình thức thanh toán: chuyển khoản vào tài khoản {COMPANY['bank_no']} "
-            f"tại {COMPANY['bank_name']} hoặc tiền mặt.")
-    _p(doc, "ĐIỀU 4: CHẤT LƯỢNG HÀNG HÓA, DỊCH VỤ", bold=True)
-    _p(doc, "Hàng hóa do Bên Bán cung cấp phải đảm bảo đúng các tiêu chuẩn kỹ thuật, quy cách như mô tả trong Điều 1 của hợp đồng. "
-            "Bên Mua cam kết thanh toán đúng hạn theo Điều 3.")
-    _p(doc, "ĐIỀU 5: TRÁCH NHIỆM CỦA CÁC BÊN", bold=True)
-    _p(doc, "1. Trách nhiệm Bên Bán:"
-             "  Cung cấp hàng hóa đúng chủng loại, số lượng, chất lượng, tiêu chuẩn kỹ thuật và thời gian theo thỏa thuận.")
-    _p(doc, "2. Trách nhiệm Bên Mua:"
-	            "- Thanh toán đầy đủ và đúng hạn cho Bên Bán theo thỏa thuận."
-	            "- Nhận hàng hóa theo đúng địa điểm và thời gian đã thỏa thuận. Khi nhận hàng, bên mua có trách nhiệm kiểm tra chất lượng, quy cách hàng hóa tại chỗ. Nếu phát hiện hàng thiếu hoặc không đúng tiêu chuẩn chất lượng v.v… thì lập biên bản tại chỗ, yêu cầu bên bán xác nhận."
-	            "- Cung cấp đầy đủ thông tin cần thiết cho Bên Bán để thực hiện hợp đồng.")
-    _p(doc, "ĐIỀU 6: PHẠT KHI VI PHẠM HỢP ĐỒNG", bold=True)
-    _p(doc, "1. Hai bên không được tự ý hủy bỏ hợp đồng khi không có sự bàn bạc, thỏa thuận giữa hai bên."
-            "2. Nếu bên A giao hàng chậm trễ tiến độ như đã cam kết thì phải chịu bền bù 1%/tuần trên tổng giá trị hàng giao chậm nhưng không quá 8% tổng giá trị phần nghĩa vụ hợp đồng vi phạm. Không áp dụng phạt chậm hoặc trễ tiến độ trong các trường hợp bất khả kháng như chiến tranh, bạo loạn, dịch bệnh, đình công, thiên tai, lũ lụt gây ảnh hưởng đến tiến độ vận chuyển hàng hóa… "
-            "3. Nếu Bên B chậm thanh toán cho Bên A thì phải chịu đền bù 1% / tuần trên tổng giá trị chậm thanh toán nhưng không quá 8% tổng giá trị phần nghĩa vụ hợp đồng bị vi phạm.")
-    _p(doc, "ĐIỀU 7: BẤT KHẢ KHÁNG VÀ GIẢI QUYẾT TRANH CHẤP", bold=True)
-    _p(doc, "1. Bất khả kháng nghĩa là các sự kiện xảy ra một cách khách quan, không thể lường trước được và không thể khắc phục được mặc dù đã áp dụng mọi biện pháp cần thiết trong khả năng cho phép, một trong các Bên vẫn không có khả năng thực hiện được nghĩa vụ của mình theo Hợp đồng này; gồm nhưng không giới hạn ở: thiên tai, hỏa hoạn, lũ lụt, chiến tranh, can thiệp của chính quyền bằng vũ trang, cản trở giao thông vận tải và các sự kiện khác tương tự."
-	        "2. Khi xảy ra sự kiện bất khả kháng, bên gặp phải bất khả kháng phải thông báo cho bên kia tình trạng thực tế, đề xuất phương án xử lý và nỗ lực giảm thiểu tổn thất, thiệt hại đến mức thấp nhất có thể."
-	        "3. Trừ trường hợp bất khả kháng, hai bên phải thực hiện đầy đủ và đúng thời hạn các nội dung của hợp đồng này. Trong quá trình thực hiện hợp đồng, nếu có vướng mắc từ bất kỳ bên nào, hai bên sẽ cùng nhau giải quyết trên tinh thần hợp tác. Trong trường hợp không tự giải quyết được, hai bên thống nhất đưa ra giải quyết tại Tòa án Nhân dân có thẩm quyền tại nơi thực hiện hợp đồng.")
-     _p(doc, "ĐIỀU 8: ĐIỀU 8. ĐIỀU KHOẢN CHUNG", bold=True)
-     _p(doc,"- Hợp đồng này có hiệu lực kể từ ngày ký và chấm dứt khi hai bên hoàn thành nghĩa vụ của mình. "
-            "- Mọi sửa đổi, bổ sung hợp đồng phải được lập thành văn bản và có chữ ký của đại diện hai bên "
-            "- Hợp đồng được lập thành 04 bản, mỗi bên giữ 02 bản có giá trị pháp lý như nhau.")
-    _signature(doc, "ĐẠI DIỆN BÊN A", "ĐẠI DIỆN BÊN B", left_name=str(d.get("nguoi_dd", "")))
+    # ---------------- 1. HỢP ĐỒNG MUA BÁN HÀNG HÓA ----------------
+    _quoc_hieu(doc)
+    _doc_title(doc, "HỢP ĐỒNG MUA BÁN HÀNG HÓA", d.get("so_hd", ""))
+    _cp(doc, "- Căn cứ Bộ luật Dân sự số 91/2015/QH13 được Quốc hội nước CHXHCN Việt Nam "
+             "thông qua ngày 24/11/2015 và các văn bản hướng dẫn thi hành;")
+    _cp(doc, "- Căn cứ Luật Thương mại số 36/2005/QH11 được Quốc hội nước CHXHCN Việt Nam "
+             "thông qua ngày 14/06/2005 và các văn bản hướng dẫn thi hành;")
+    _cp(doc, "- Căn cứ nhu cầu mua bán hàng hóa và năng lực thực tế của hai Bên,")
+    _cp(doc, f"Hôm nay, {ngay}, tại trụ sở {COMPANY['name']}, hai Bên gồm có:")
+    _seller_party(doc)
+    _buyer_party(doc, d)
+    _cp(doc, "Sau khi bàn bạc và thống nhất trên tinh thần bình đẳng và cùng có lợi, hai Bên "
+             "thỏa thuận ký kết Hợp đồng mua bán hàng hóa với các điều khoản và điều kiện "
+             "cụ thể sau đây:")
+    _cp(doc, "ĐIỀU 1. ĐỐI TƯỢNG HÀNG HÓA VÀ GIÁ CẢ", bold=True)
+    _cp(doc, "1.1. Bên Bán đồng ý bán và Bên Mua đồng ý mua danh mục hàng hóa với quy cách, "
+             "số lượng và đơn giá chi tiết như sau:")
+    rows = []
+    for idx, it in enumerate(items, 1):
+        qty, price = safe_float(it.get("qty")), safe_float(it.get("price"))
+        vat_rate = safe_float(it.get("vat_rate", 0))
+        line_total = qty * price * (1 + vat_rate / 100)
+        rows.append([str(idx), str(it.get("name", "")), str(it.get("unit", "")),
+                     format_currency(qty), format_currency(price),
+                     f"{format_currency(vat_rate)}%", format_currency(line_total)])
+    _grid_table(
+        doc,
+        ["STT", "Tên hàng hóa / Mô tả quy cách", "ĐVT", "Số lượng",
+         "Đơn giá (VNĐ)", "Thuế GTGT", "Thành tiền (VNĐ)"],
+        rows,
+        [Cm(1.0), Cm(6.2), Cm(1.3), Cm(1.8), Cm(2.4), Cm(1.8), Cm(2.5)],
+        aligns=[center, None, center, center, right, center, right],
+        total_row=("TỔNG CỘNG GIÁ TRỊ HỢP ĐỒNG (ĐÃ BAO GỒM THUẾ GTGT):",
+                   format_currency(tong)),
+    )
+    _cp(doc, f"1.2. Tổng giá trị Hợp đồng bằng chữ: {read_money_vietnamese(tong)}")
+    _cp(doc, "1.3. Đơn giá nêu trên đã bao gồm thuế Giá trị gia tăng (GTGT), chi phí đóng gói "
+             "chuẩn của nhà sản xuất. Mọi chi phí phát sinh ngoài thỏa thuận chỉ có hiệu lực "
+             "khi hai Bên lập phụ lục văn bản có đóng dấu xác nhận.")
+    _cp(doc, "ĐIỀU 2. TIÊU CHUẨN CHẤT LƯỢNG VÀ BẢO HÀNH", bold=True)
+    _cp(doc, "2.1. Hàng hóa do Bên Bán cung cấp phải mới 100%, chưa qua sử dụng, đúng chủng "
+             "loại, đúng tiêu chuẩn kỹ thuật của nhà sản xuất.")
+    _cp(doc, "2.2. Thời hạn bảo hành sản phẩm: 12 tháng kể từ ngày hai Bên ký kết Biên bản "
+             "nghiệm thu và bàn giao hàng hóa hoàn tất.")
+    _cp(doc, "2.3. Điều kiện bảo hành: Bên Bán chỉ chịu trách nhiệm bảo hành đối với các "
+             "khuyết tật, hư hỏng do lỗi kỹ thuật của nhà sản xuất. Miễn trừ trách nhiệm bảo "
+             "hành do bảo quản sai hướng dẫn, tự ý tháo dỡ hoặc can thiệp kỹ thuật trái phép.")
+    _cp(doc, "ĐIỀU 3. THỜI HẠN, ĐỊA ĐIỂM VÀ PHƯƠNG THỨC GIAO NHẬN", bold=True)
+    _cp(doc, f"3.1. Thời hạn giao hàng: Bên Bán sẽ giao hàng cho Bên Mua trong vòng "
+             f"{thoi_gian_giao}.")
+    _cp(doc, f"3.2. Địa điểm giao hàng: Giao tại kho của Bên Mua tại: {dia_diem_giao}")
+    _cp(doc, "3.3. Chi phí bốc xếp và vận chuyển: Do bên bán chịu trách nhiệm chi trả và "
+             "được tính vào giá hàng hóa.")
+    _cp(doc, "ĐIỀU 4. PHƯƠNG THỨC VÀ TIẾN ĐỘ THANH TOÁN", bold=True)
+    _cp(doc, "4.1. Hình thức thanh toán: Chuyển khoản vào tài khoản ngân hàng của Bên Bán.")
+    _cp(doc, "4.2. Tiến độ thanh toán: Bên Mua thanh toán cho Bên Bán làm 02 đợt:")
+    _cp(doc, f"• Đợt 1 (Tạm ứng): Bên Mua thanh toán {format_currency(dot1_pct)}% tổng giá trị "
+             f"Hợp đồng, tương đương: {format_currency(dot1_amt)} VNĐ trong vòng 03 ngày làm "
+             f"việc kể từ ngày ký Hợp đồng.")
+    _cp(doc, f"• Đợt 2 (Dứt điểm): Bên Mua thanh toán toàn bộ {format_currency(dot2_pct)}% giá "
+             f"trị còn lại, tương đương: {format_currency(dot2_amt)} VNĐ trước khi nhận hàng "
+             f"hoặc trong 05 ngày làm việc kể từ ngày nghiệm thu và nhận đầy đủ bộ chứng từ "
+             f"thanh toán: Hóa đơn GTGT, Biên bản giao nhận hàng hóa, Biên bản nghiệm thu.")
+    _cp(doc, "ĐIỀU 5. ĐIỀU KHOẢN CHUNG VÀ HIỆU LỰC HỢP ĐỒNG", bold=True)
+    _cp(doc, "Hợp đồng này có hiệu lực kể từ ngày ký,và được lập thành 04 bản có giá trị pháp "
+             "lý như nhau, mỗi Bên giữ 02 bản để thực hiện.")
+    _sign_table(doc, "ĐẠI DIỆN BÊN BÁN (BÊN A)", "ĐẠI DIỆN BÊN MUA (BÊN B)", d)
     doc.add_page_break()
 
-    # ---------------- 2. BIÊN BẢN GIAO NHẬN ----------------
-    _header(doc)
-    _p(doc, "BIÊN BẢN GIAO NHẬN HÀNG HÓA", bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, size=16)
-    _p(doc, f"Số: {d.get('so_bbgn', '')}", align=WD_ALIGN_PARAGRAPH.CENTER)
-    _date_line(doc, d)
-    _p(doc, f"Căn cứ Hợp đồng mua bán số {d.get('so_hd', '')};")
-    _buyer_block(doc, d, label="BÊN NHẬN (BÊN A)")
-    _seller_block(doc, label="BÊN GIAO (BÊN B)")
-    _p(doc, "Hai bên tiến hành giao nhận các hàng hóa sau:")
-    _items_table(doc, items, with_price=False)
-    _p(doc, "Bên A đã kiểm tra và xác nhận nhận đủ số lượng, đúng chủng loại như trên. "
-            "Biên bản được lập thành 02 bản, mỗi bên giữ 01 bản.")
-    _signature(doc, "ĐẠI DIỆN BÊN NHẬN", "ĐẠI DIỆN BÊN GIAO",
-               left_name=str(d.get("nguoi_dd", "")))
+    # ---------------- 2. BIÊN BẢN GIAO NHẬN HÀNG HÓA ----------------
+    _quoc_hieu(doc)
+    _doc_title(doc, "BIÊN BẢN GIAO NHẬN HÀNG HÓA", d.get("so_bbgn", ""),
+               subtitle=f"(Kèm theo Hợp đồng mua bán số: {d.get('so_hd', '')})")
+    _cp(doc, f"Hôm nay, {ngay}, tại: {dia_diem_giao}. Chúng tôi gồm có:")
+    _seller_party(doc)
+    _buyer_party(doc, d)
+    _cp(doc, "Hai bên cùng tiến hành bàn giao và tiếp nhận hàng hóa theo các nội dung chi "
+             "tiết dưới đây:")
+    rows = [[str(idx), str(it.get("name", "")), str(it.get("unit", "")),
+             format_currency(safe_float(it.get("qty"))),
+             format_currency(safe_float(it.get("qty")))]
+            for idx, it in enumerate(items, 1)]
+    _grid_table(doc, ["STT", "Tên hàng hóa / Quy cách", "ĐVT", "SL theo HĐ", "SL thực giao"],
+                rows, [Cm(1.0), Cm(8.5), Cm(1.8), Cm(2.7), Cm(3.0)],
+                aligns=[center, None, center, center, center])
+    _cp(doc, "Xác nhận: Bên Mua đã kiểm tra số lượng và ngoại quan hàng hóa thực tế đối chiếu "
+             "với chứng từ giao nhận, xác nhận Bên Bán đã giao đúng, đủ số lượng và hàng hóa "
+             "nguyên vẹn.")
+    _sign_table(doc, "ĐẠI DIỆN BÊN GIAO HÀNG", "ĐẠI DIỆN BÊN NHẬN HÀNG", d,
+                left_note="", right_note="")
     doc.add_page_break()
 
-    # ---------------- 3. BIÊN BẢN NGHIỆM THU ----------------
-    _header(doc)
-    _p(doc, "BIÊN BẢN NGHIỆM THU", bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, size=16)
-    _p(doc, f"Số: {d.get('so_bbnt', '')}", align=WD_ALIGN_PARAGRAPH.CENTER)
-    _date_line(doc, d)
-    _p(doc, f"Căn cứ Hợp đồng mua bán số {d.get('so_hd', '')} và Biên bản giao nhận số {d.get('so_bbgn', '')};")
-    _buyer_block(doc, d, label="BÊN A")
-    _seller_block(doc, label="BÊN B")
-    _p(doc, "Sau khi kiểm tra, hai bên thống nhất nghiệm thu các hạng mục sau:")
-    _items_table(doc, items, with_price=True)
-    _totals(doc, d)
-    _p(doc, "Kết luận: Hàng hóa/dịch vụ đạt yêu cầu về số lượng và chất lượng theo hợp đồng. "
-            "Bên A đồng ý nghiệm thu và thanh toán theo Điều 3 của hợp đồng.")
-    _signature(doc, "ĐẠI DIỆN BÊN A", "ĐẠI DIỆN BÊN B", left_name=str(d.get("nguoi_dd", "")))
+    # ---------------- 3. BIÊN BẢN NGHIỆM THU HÀNG HÓA ----------------
+    _quoc_hieu(doc)
+    _doc_title(doc, "BIÊN BẢN NGHIỆM THU HÀNG HÓA", d.get("so_bbnt", ""),
+               subtitle=f"(Căn cứ theo Hợp đồng mua bán số: {d.get('so_hd', '')})")
+    _cp(doc, f"Hôm nay, {ngay}, hai bên tiến hành kiểm tra nghiệm thu:")
+    _seller_party(doc)
+    _buyer_party(doc, d)
+    _cp(doc, "Hai Bên cùng tiến hành nghiệm thu và thống nhất hàng hóa theo các nội dung chi "
+             "tiết dưới đây:")
+    rows = [[str(idx), str(it.get("name", "")), str(it.get("unit", "")),
+             format_currency(safe_float(it.get("qty"))),
+             "Đúng số lượng, đạt tiêu chuẩn"]
+            for idx, it in enumerate(items, 1)]
+    _grid_table(doc, ["STT", "Tên hàng hóa / Quy cách", "ĐVT", "Số lượng", "Đánh giá"],
+                rows, [Cm(1.0), Cm(7.5), Cm(1.8), Cm(2.2), Cm(4.5)],
+                aligns=[center, None, center, center, None])
+    _cp(doc, "KẾT LUẬN CỦA HỘI ĐỒNG NGHIỆM THU:", bold=True)
+    _cp(doc, "1. Về số lượng & quy cách: Hàng hóa được cung cấp đủ số lượng, đúng chủng loại "
+             "thỏa thuận.")
+    _cp(doc, "2. Về chất lượng & vận hành: Đạt đầy đủ các thông số kỹ thuật tiêu chuẩn, không "
+             "có lỗi hư hỏng.")
+    _cp(doc, "3. Thời điểm kích hoạt bảo hành: 12 tháng chính thức được tính kể từ ngày ký "
+             "Biên bản này.")
+    _sign_table(doc, "ĐẠI DIỆN KỸ THUẬT BÊN BÁN", "ĐẠI DIỆN NGHIỆM THU BÊN MUA", d,
+                left_note="", right_note="")
     doc.add_page_break()
 
-    # ---------------- 4. ĐỀ NGHỊ THANH TOÁN ----------------
-    _header(doc)
-    _p(doc, "ĐỀ NGHỊ THANH TOÁN", bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, size=16)
-    _p(doc, f"Số: {d.get('so_dntt', '')}", align=WD_ALIGN_PARAGRAPH.CENTER)
-    _date_line(doc, d)
-    _p(doc, f"Kính gửi: {str(d.get('ten_kh', '')).upper()}", bold=True)
-    _p(doc, f"Căn cứ Hợp đồng mua bán số {d.get('so_hd', '')} và Biên bản nghiệm thu số {d.get('so_bbnt', '')},")
-    _p(doc, f"{COMPANY['name']} đề nghị Quý công ty thanh toán số tiền còn lại của hợp đồng:")
-    _p(doc, f"Tổng giá trị hợp đồng: {format_currency(d.get('tong_tien', 0))} VNĐ")
-    _p(doc, f"Đã thanh toán đợt 1: {format_currency(d.get('dot1_amt', 0))} VNĐ")
-    _p(doc, f"Số tiền đề nghị thanh toán đợt 2: {format_currency(d.get('dot2_amt', 0))} VNĐ", bold=True)
-    _p(doc, f"Bằng chữ: {read_money_vietnamese(d.get('dot2_amt', 0))}", italic=True)
-    _p(doc, f"Vui lòng chuyển khoản vào tài khoản: {COMPANY['bank_no']} "
-            f"tại {COMPANY['bank_name']}.")
-    _p(doc, "Trân trọng cảm ơn sự hợp tác của Quý công ty.")
-    _signature(doc, "", "ĐẠI DIỆN ĐƠN VỊ ĐỀ NGHỊ")
+    # ---------------- 4. GIẤY ĐỀ NGHỊ THANH TOÁN ----------------
+    _quoc_hieu(doc)
+    _doc_title(doc, "GIẤY ĐỀ NGHỊ THANH TOÁN", d.get("so_dntt", ""))
+    _cp(doc, f"Kính gửi: BAN GIÁM ĐỐC - {str(d.get('ten_kh', '')).upper()}", bold=True)
+    _cp(doc, f"Địa chỉ: {d.get('dia_chi_kh', '')}")
+    _cp(doc, f"- Căn cứ Hợp đồng mua bán hàng hóa số: {d.get('so_hd', '')} giữa hai bên;")
+    _cp(doc, f"- Căn cứ Biên bản giao nhận hàng hóa số: {d.get('so_bbgn', '')} và Biên bản "
+             f"nghiệm thu số: {d.get('so_bbnt', '')};")
+    _cp(doc, f"Công ty {COMPANY['short_name']} trân trọng đề nghị Quý Công ty thanh toán khoản "
+             f"tiền mua hàng như sau:")
+    _grid_table(doc, None, [
+        ["1. Tổng giá trị Hợp đồng (bao gồm VAT):", f"{format_currency(tong)} VNĐ"],
+        ["2. Số tiền Bên Mua đã thanh toán tạm ứng (Đợt 1):",
+         f"{format_currency(dot1_amt)} VNĐ"],
+        ["3. Số tiền đề nghị thanh toán đợt này (Đợt 2 / Quyết toán):",
+         f"{format_currency(dot2_amt)} VNĐ"],
+        ["4. Số tiền bằng chữ:", read_money_vietnamese(dot2_amt)],
+    ], [Cm(11.0), Cm(6.0)], aligns=[None, right])
+    _cp(doc, "THÔNG TIN TÀI KHOẢN THỤ HƯỞNG CỦA BÊN BÁN:", bold=True)
+    _cp(doc, f"• Tên đơn vị thụ hưởng: {COMPANY['name']}")
+    _cp(doc, f"• Số tài khoản: {COMPANY['bank_no']}")
+    _cp(doc, f"• Mở tại Ngân hàng: {COMPANY['bank_name']}")
+    _cp(doc, f"• Nội dung chuyển khoản: Thanh toán tiền hàng theo HĐ số {d.get('so_hd', '')}")
+    table = doc.add_table(rows=1, cols=2)
+    table.autofit = True
+    cell = table.rows[0].cells[1]
+    p1 = cell.paragraphs[0]
+    run = p1.add_run("GIÁM ĐỐC")
+    run.bold = True
+    run.font.size = Pt(11)
+    p1.alignment = center
+    p2 = cell.add_paragraph()
+    run2 = p2.add_run("(Ký tên, đóng dấu)")
+    run2.italic = True
+    run2.font.size = Pt(11)
+    p2.alignment = center
+    for _ in range(4):
+        cell.add_paragraph()
+    p3 = cell.add_paragraph()
+    run3 = p3.add_run(COMPANY["rep_name"])
+    run3.bold = True
+    run3.font.size = Pt(11)
+    p3.alignment = center
     doc.add_page_break()
 
-    # ---------------- 5. BIÊN BẢN THANH LÝ ----------------
-    _header(doc)
-    _p(doc, "BIÊN BẢN THANH LÝ HỢP ĐỒNG", bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, size=16)
-    _p(doc, f"Số: {d.get('so_bbtl', '')}", align=WD_ALIGN_PARAGRAPH.CENTER)
-    _date_line(doc, d)
-    _p(doc, f"Căn cứ Hợp đồng mua bán số {d.get('so_hd', '')};")
-    _buyer_block(doc, d)
-    _seller_block(doc)
-    _p(doc, "Hai bên thống nhất thanh lý hợp đồng với nội dung sau:")
-    _p(doc, f"1. Lý do thanh lý: {d.get('thanh_ly_reason', '')}")
-    _p(doc, f"2. Tổng giá trị hợp đồng: {format_currency(d.get('tong_tien', 0))} VNĐ. "
-            "Hai bên đã hoàn thành đầy đủ nghĩa vụ giao hàng và thanh toán theo hợp đồng.")
-    _p(doc, f"3. Ghi chú khác: {d.get('thanh_ly_note', '')}")
-    _p(doc, "4. Kể từ ngày ký biên bản này, hợp đồng chấm dứt hiệu lực và hai bên không còn "
-            "nghĩa vụ hay khiếu nại nào liên quan. Biên bản được lập thành 02 bản, mỗi bên giữ 01 bản.")
-    _signature(doc, "ĐẠI DIỆN BÊN A", "ĐẠI DIỆN BÊN B", left_name=str(d.get("nguoi_dd", "")))
+    # ---------------- 5. BIÊN BẢN THANH LÝ HỢP ĐỒNG MUA BÁN ----------------
+    _quoc_hieu(doc)
+    ngay_ky = d.get("ngay_ky")
+    ngay_ky_str = ngay_ky.strftime("%d/%m/%Y") if ngay_ky else ""
+    _doc_title(doc, "BIÊN BẢN THANH LÝ HỢP ĐỒNG MUA BÁN", d.get("so_bbtl", ""),
+               subtitle=f"(Căn cứ Hợp đồng mua bán hàng hóa số: {d.get('so_hd', '')}, "
+                        f"ký ngày {ngay_ky_str})")
+    _cp(doc, f"Hôm nay, {ngay}, hai Bên gồm có:")
+    _seller_party(doc)
+    _buyer_party(doc, d)
+    _cp(doc, "Hai Bên cùng thống nhất nghiệm thu thanh lý Hợp đồng:")
+    _cp(doc, "ĐIỀU 1. ĐÁNH GIÁ NGHĨA VỤ GIAO NHẬN HÀNG HÓA", bold=True)
+    _cp(doc, "Bên Bán đã hoàn thành việc giao toàn bộ hàng hóa đúng số lượng, chất lượng theo "
+             "thỏa thuận.")
+    _cp(doc, "ĐIỀU 2. ĐỐI SOÁT VÀ QUYẾT TOÁN TÀI CHÍNH", bold=True)
+    _cp(doc, f"• Tổng giá trị Hợp đồng thanh toán (đã có VAT): {format_currency(tong)} VNĐ.")
+    _cp(doc, f"• Số tiền Bên Mua đã thanh toán cho Bên Bán: {format_currency(tong)} VNĐ.")
+    _cp(doc, "• Số tiền còn lại Bên Mua phải thanh toán: 0 (Không) đồng. Hai Bên hoàn tất "
+             "nghĩa vụ tài chính.")
+    _cp(doc, "ĐIỀU 3. DUY TRÌ NGHĨA VỤ BẢO HÀNH", bold=True)
+    _cp(doc, "Trách nhiệm bảo hành kỹ thuật của Bên Bán vẫn tiếp tục có hiệu lực cho đến hết "
+             "ngày hết hạn bảo hành.")
+    _sign_table(doc, "ĐẠI DIỆN BÊN BÁN (BÊN A)", "ĐẠI DIỆN BÊN MUA (BÊN B)", d,
+                left_note="", right_note="")
 
     buffer = io.BytesIO()
     doc.save(buffer)

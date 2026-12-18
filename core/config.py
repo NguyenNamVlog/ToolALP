@@ -9,6 +9,7 @@ FONT_PATH = ROOT_DIR / "arial.ttf"  # font người dùng tự cung cấp (ưu t
 HEADER_IMAGE = ROOT_DIR / "tieu_de.png"
 STAMP_IMAGE = ROOT_DIR / "con_dau.png"
 LOGO_IMAGE = ROOT_DIR / "Logo.png"  # logo góc trái + chìm trong biểu mẫu
+LETTERHEAD_IMAGE = ROOT_DIR / "letter_head.png"  # letterhead đầu trang hồ sơ hợp đồng
 # Font đóng kèm để PDF luôn có tiếng Việt kể cả khi không có arial.ttf
 BUNDLED_FONTS = {
     "": ROOT_DIR / "assets" / "fonts" / "DejaVuSans.ttf",
