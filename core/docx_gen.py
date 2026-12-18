@@ -441,9 +441,66 @@ def build_contract_bundle(d):
              f"trị còn lại, tương đương: {format_currency(dot2_amt)} VNĐ trước khi nhận hàng "
              f"hoặc trong 05 ngày làm việc kể từ ngày nghiệm thu và nhận đầy đủ bộ chứng từ "
              f"thanh toán: Hóa đơn GTGT, Biên bản giao nhận hàng hóa, Biên bản nghiệm thu.")
-    _cp(doc, "ĐIỀU 5. ĐIỀU KHOẢN CHUNG VÀ HIỆU LỰC HỢP ĐỒNG", bold=True)
-    _cp(doc, "Hợp đồng này có hiệu lực kể từ ngày ký,và được lập thành 04 bản có giá trị pháp "
-             "lý như nhau, mỗi Bên giữ 02 bản để thực hiện.")
+    _cp(doc, "ĐIỀU 5. QUYỀN VÀ NGHĨA VỤ CỦA CÁC BÊN", bold=True)
+    _cp(doc, "5.1. Quyền và nghĩa vụ của Bên Bán:")
+    _cp(doc, "• Giao hàng đúng số lượng, chủng loại, chất lượng và thời hạn đã thỏa thuận "
+             "tại Điều 1 và Điều 3 của Hợp đồng này;")
+    _cp(doc, "• Cung cấp đầy đủ chứng từ kèm theo hàng hóa, bao gồm: Hóa đơn giá trị gia "
+             "tăng, Biên bản giao nhận hàng hóa, Biên bản nghiệm thu hàng hóa;")
+    _cp(doc, "• Thực hiện nghĩa vụ bảo hành theo Điều 2 của Hợp đồng này;")
+    _cp(doc, "• Được yêu cầu Bên Mua thanh toán đầy đủ, đúng hạn theo Điều 4 của Hợp đồng này.")
+    _cp(doc, "5.2. Quyền và nghĩa vụ của Bên Mua:")
+    _cp(doc, "• Thanh toán đầy đủ, đúng hạn cho Bên Bán theo Điều 4 của Hợp đồng này;")
+    _cp(doc, "• Cử đại diện tiếp nhận, kiểm tra và nghiệm thu hàng hóa tại địa điểm giao "
+             "hàng theo Điều 3 của Hợp đồng này;")
+    _cp(doc, "• Thông báo cho Bên Bán bằng văn bản trong vòng 03 ngày làm việc kể từ ngày "
+             "nhận hàng nếu phát hiện hàng hóa không đúng số lượng, chủng loại hoặc chất "
+             "lượng theo thỏa thuận;")
+    _cp(doc, "• Được yêu cầu Bên Bán giao hàng đúng thỏa thuận và thực hiện bảo hành theo "
+             "Điều 2 của Hợp đồng này.")
+    _cp(doc, "ĐIỀU 6. TRÁCH NHIỆM DO VI PHẠM HỢP ĐỒNG", bold=True)
+    _cp(doc, "6.1. Bên nào vi phạm nghĩa vụ theo Hợp đồng này thì phải chịu phạt vi phạm "
+             "theo quy định của Luật Thương mại, mức phạt không vượt quá 08% giá trị phần "
+             "nghĩa vụ hợp đồng bị vi phạm, đồng thời phải bồi thường thiệt hại thực tế phát "
+             "sinh cho Bên còn lại (nếu có).")
+    _cp(doc, "6.2. Trường hợp Bên Bán giao hàng chậm so với thời hạn tại Điều 3 mà không có "
+             "lý do chính đáng được Bên Mua chấp thuận bằng văn bản, Bên Bán chịu phạt chậm "
+             "giao hàng theo khoản 6.1 Điều này.")
+    _cp(doc, "6.3. Trường hợp Bên Mua chậm thanh toán so với tiến độ tại Điều 4, Bên Mua phải "
+             "trả thêm tiền lãi chậm trả tính trên số tiền chậm trả, theo lãi suất nợ quá hạn "
+             "trung bình trên thị trường tại thời điểm thanh toán theo quy định của pháp luật.")
+    _cp(doc, "ĐIỀU 7. SỰ KIỆN BẤT KHẢ KHÁNG", bold=True)
+    _cp(doc, "7.1. Sự kiện bất khả kháng là sự kiện xảy ra một cách khách quan, không thể "
+             "lường trước và không thể khắc phục được mặc dù đã áp dụng mọi biện pháp cần "
+             "thiết và khả năng cho phép, bao gồm nhưng không giới hạn: thiên tai, dịch bệnh, "
+             "hỏa hoạn, chiến tranh, quyết định của cơ quan nhà nước có thẩm quyền.")
+    _cp(doc, "7.2. Bên gặp sự kiện bất khả kháng phải thông báo bằng văn bản cho Bên còn lại "
+             "trong vòng 03 ngày làm việc kể từ ngày xảy ra sự kiện và được miễn trách nhiệm "
+             "đối với phần nghĩa vụ không thực hiện được do sự kiện bất khả kháng gây ra, với "
+             "điều kiện đã thực hiện đầy đủ nghĩa vụ thông báo theo khoản này.")
+    _cp(doc, "ĐIỀU 8. CHẤM DỨT HỢP ĐỒNG", bold=True)
+    _cp(doc, "Hợp đồng này chấm dứt trong các trường hợp sau đây:")
+    _cp(doc, "• Hai Bên đã hoàn thành đầy đủ nghĩa vụ theo Hợp đồng và ký Biên bản thanh lý "
+             "hợp đồng;")
+    _cp(doc, "• Hai Bên thỏa thuận chấm dứt Hợp đồng bằng văn bản;")
+    _cp(doc, "• Một Bên đơn phương chấm dứt Hợp đồng do Bên còn lại vi phạm nghiêm trọng "
+             "nghĩa vụ theo Hợp đồng này, sau khi đã thông báo bằng văn bản trước ít nhất 07 "
+             "ngày làm việc mà Bên vi phạm không khắc phục.")
+    _cp(doc, "ĐIỀU 9. GIẢI QUYẾT TRANH CHẤP", bold=True)
+    _cp(doc, "Mọi tranh chấp phát sinh từ hoặc liên quan đến Hợp đồng này trước hết được giải "
+             "quyết thông qua thương lượng, hòa giải giữa hai Bên trong thời hạn 30 ngày kể từ "
+             "ngày một Bên thông báo tranh chấp bằng văn bản. Trường hợp không thương lượng, "
+             "hòa giải được, một trong hai Bên có quyền khởi kiện tại Tòa án nhân dân có thẩm "
+             "quyền tại thành phố Đồng Nai để giải quyết theo quy định của pháp luật "
+             "Việt Nam.")
+    _cp(doc, "ĐIỀU 10. ĐIỀU KHOẢN CHUNG VÀ HIỆU LỰC HỢP ĐỒNG", bold=True)
+    _cp(doc, "10.1. Mọi sửa đổi, bổ sung Hợp đồng này chỉ có hiệu lực khi được lập thành phụ "
+             "lục văn bản có chữ ký và đóng dấu xác nhận của hai Bên. Phụ lục hợp đồng là bộ "
+             "phận không tách rời của Hợp đồng này.")
+    _cp(doc, "10.2. Hai Bên cam kết thực hiện đúng các điều khoản đã thỏa thuận trong Hợp "
+             "đồng này trên tinh thần hợp tác, bình đẳng và cùng có lợi.")
+    _cp(doc, "10.3. Hợp đồng này có hiệu lực kể từ ngày ký,và được lập thành 04 bản có giá "
+             "trị pháp lý như nhau, mỗi Bên giữ 02 bản để thực hiện.")
     _sign_table(doc, "ĐẠI DIỆN BÊN BÁN (BÊN A)", "ĐẠI DIỆN BÊN MUA (BÊN B)", d)
     doc.add_page_break()
 

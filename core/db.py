@@ -27,7 +27,8 @@ CUSTOMERS_HEADERS = ["phone", "name", "address", "last_order"]
 CASHBOOK_HEADERS = ["Date", "Content", "Amount", "TM/CK", "Note"]
 EXTRA_HEADERS = ["id", "customer", "pre_tax", "actual", "not_done", "vat_rate", "pit_tax", "refund", "status"]
 CONTRACTS_HEADERS = ["so_hd", "ngay_ky", "khach_hang", "mst", "nguoi_dd", "tong_tien",
-                     "dot1_amt", "dot2_amt", "items_json", "extra_json", "created_at"]
+                     "dot1_amt", "dot2_amt", "items_json", "extra_json", "created_at",
+                     "da_nhan_lai"]  # khách đã gửi lại HĐ đã ký hay chưa
 AUDIT_HEADERS = ["timestamp", "username", "action", "details"]
 
 
@@ -506,6 +507,7 @@ def save_contract(data):
             json.dumps(data["items"], ensure_ascii=False),
             json.dumps(data["extra_info"], ensure_ascii=False),
             datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "Đã nhận" if data.get("da_nhan_lai") else "",
         ])
         _clear_cache()
         return True
@@ -534,6 +536,60 @@ def fetch_contracts():
                 r["extra_info"] = json.loads(r.get("extra_json") or "{}")
             except Exception:
                 r["extra_info"] = {}
+            r["da_nhan_lai"] = str(r.get("da_nhan_lai") or "").strip().lower() in (
+                "đã nhận", "true", "1", "x", "yes", "có")
         return raw
     except Exception:
         return []
+
+
+def _contract_row(ws, so_hd):
+    """Số dòng (1-based) của hợp đồng theo số HĐ, None nếu không thấy."""
+    target = str(so_hd).strip()
+    for idx, code in enumerate(ws.col_values(1), start=1):
+        if idx > 1 and str(code).strip() == target:
+            return idx
+    return None
+
+
+def update_contract(so_hd, data):
+    """Cập nhật hợp đồng đã lưu (giữ nguyên số HĐ, ngày tạo, trạng thái nhận lại)."""
+    try:
+        sh = _open_sheet()
+        if not sh:
+            return False
+        ws = _worksheet(sh, "Contracts", CONTRACTS_HEADERS, create=True)
+        row = _contract_row(ws, so_hd)
+        if row is None:
+            return False
+        ws.update(range_name=f"A{row}:J{row}", values=[[
+            so_hd, data["ngay_ky"], data["khach_hang"], data["mst"],
+            data["nguoi_dd"], safe_float(data["tong_tien"]),
+            safe_float(data["dot1_amt"]), safe_float(data["dot2_amt"]),
+            json.dumps(data["items"], ensure_ascii=False),
+            json.dumps(data["extra_info"], ensure_ascii=False),
+        ]])
+        _clear_cache()
+        return True
+    except Exception:
+        return False
+
+
+def set_contract_received(so_hd, received):
+    """Đánh dấu khách đã gửi lại hợp đồng đã ký hay chưa (cột da_nhan_lai)."""
+    try:
+        sh = _open_sheet()
+        if not sh:
+            return False
+        ws = _worksheet(sh, "Contracts", CONTRACTS_HEADERS, create=True)
+        row = _contract_row(ws, so_hd)
+        if row is None:
+            return False
+        col = len(CONTRACTS_HEADERS)  # cột da_nhan_lai ở cuối
+        if str(ws.cell(1, col).value or "").strip() != "da_nhan_lai":
+            ws.update_cell(1, col, "da_nhan_lai")
+        ws.update_cell(row, col, "Đã nhận" if received else "")
+        _clear_cache()
+        return True
+    except Exception:
+        return False
