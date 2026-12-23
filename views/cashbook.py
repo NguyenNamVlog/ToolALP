@@ -7,7 +7,7 @@ import streamlit as st
 
 from core import db
 from core.config import can
-from core.utils import format_currency, parse_date, safe_float
+from core.utils import format_currency, parse_date, safe_float, today_vn
 from views.common import excel_bytes, fmt_money
 
 
@@ -38,7 +38,7 @@ def render(ctx):
         with st.expander("➕ Nhập khoản thu / chi", expanded=True):
             with st.form("cash_entry", clear_on_submit=True):
                 f1, f2, f3 = st.columns(3)
-                entry_date = f1.date_input("Ngày", value=date.today())
+                entry_date = f1.date_input("Ngày", value=today_vn())
                 type_ = f2.selectbox("Loại", ["Thu", "Chi"])
                 method = f3.selectbox("Hình thức", ["TM", "CK"],
                                       format_func=lambda m: "Tiền mặt" if m == "TM" else "Chuyển khoản")
@@ -67,7 +67,7 @@ def render(ctx):
     keyword = f3.text_input("Tìm theo nội dung", key="cash_kw").strip().lower()
     use_date = st.checkbox("Lọc theo khoảng ngày", key="cash_use_date")
     date_range = st.date_input(
-        "Khoảng ngày", value=(date.today() - timedelta(days=90), date.today()),
+        "Khoảng ngày", value=(today_vn() - timedelta(days=90), today_vn()),
         key="cash_dates", disabled=not use_date)
 
     filtered = []

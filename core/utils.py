@@ -2,8 +2,26 @@
 import math
 import unicodedata
 from datetime import datetime
+from zoneinfo import ZoneInfo
 
 from num2words import num2words
+
+VN_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
+
+
+def now_vn():
+    """Giờ hiện tại theo múi giờ Việt Nam.
+
+    Streamlit Cloud chạy giờ UTC, nên datetime.now() chậm hơn giờ VN 7 tiếng:
+    trước 7h sáng ngày mặc định sẽ là ngày hôm qua và nhật ký ghi sai giờ.
+    """
+    return datetime.now(VN_TZ).replace(tzinfo=None)
+
+
+def today_vn():
+    """Ngày hôm nay theo múi giờ Việt Nam."""
+    return now_vn().date()
+
 
 
 def safe_float(value, default=0.0):

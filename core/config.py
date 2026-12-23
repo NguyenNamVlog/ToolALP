@@ -97,6 +97,82 @@ def commission_rate(staff_name):
 # --- Báo giá cạnh tranh ---
 COMPETITIVE_FACTORS = (1.10, 1.15)  # hệ số nhân đơn giá của 2 đơn vị còn lại
 
+# Các công ty báo giá cạnh tranh (thông tin + logo Olll cung cấp 2026-12-23).
+# Mỗi công ty một phong cách trình bày/văn phong riêng: màu chủ đạo, tiêu đề,
+# lời mở đầu, điều khoản mặc định và tiền tố số báo giá.
+COMPETITOR_COMPANIES = [
+    {
+        "name": "CÔNG TY TNHH QUẢNG CÁO THIÊN MINH PHÁT",
+        "short_name": "Thiên Minh Phát",
+        "mst": "3603258685",
+        "address": "4/9, KP 4, Phường Long Bình, Thành phố Đồng Nai, Việt Nam",
+        "phone": "0908599541", "email": "", "bank_no": "", "bank_name": "",
+        "rep_name": "", "rep_role": "Giám đốc",
+        "logo": "assets/logos/thien-minh-phat.png",
+        "color": (0, 102, 179), "number_prefix": "BG/TMP",
+        "title": "BÁO GIÁ DỊCH VỤ",
+        "intro": "Thiên Minh Phát xin gửi tới Quý khách hàng bảng báo giá chi tiết "
+                 "cho các hạng mục dưới đây. Rất mong nhận được sự hợp tác của Quý khách.",
+        "validity_days": 10,
+        "delivery": "07 - 10 ngày làm việc kể từ ngày xác nhận đơn hàng",
+        "payment": "Tạm ứng 50% khi xác nhận đơn, thanh toán 50% còn lại ngay sau khi bàn giao",
+        "closing": "Mọi thắc mắc về báo giá, Quý khách vui lòng liên hệ trực tiếp để được hỗ trợ.",
+    },
+    {
+        "name": "CÔNG TY TNHH TM ĐẠI PHÁT ĐẠT",
+        "short_name": "Đại Phát Đạt",
+        "mst": "3603922916",
+        "address": "3F, KP 6, Phường Trấn Biên, Thành phố Đồng Nai, Việt Nam",
+        "phone": "0908961536", "email": "", "bank_no": "", "bank_name": "",
+        "rep_name": "", "rep_role": "Giám đốc",
+        "logo": "assets/logos/dai-phat-dat.png",
+        "color": (178, 24, 24), "number_prefix": "BG/DPD",
+        "title": "THƯ BÁO GIÁ",
+        "intro": "Đại Phát Đạt trân trọng kính gửi Quý công ty thư báo giá các sản phẩm, "
+                 "dịch vụ theo yêu cầu. Kính mong Quý công ty xem xét và phản hồi.",
+        "validity_days": 7,
+        "delivery": "10 - 14 ngày làm việc sau khi duyệt mẫu và đặt cọc",
+        "payment": "Đặt cọc 30% giá trị đơn hàng, thanh toán phần còn lại trước khi giao hàng",
+        "closing": "Đại Phát Đạt cam kết chất lượng và tiến độ như đã thỏa thuận. "
+                   "Trân trọng cảm ơn Quý công ty!",
+    },
+    {
+        "name": "CÔNG TY CỔ PHẦN ĐẦU TƯ VÀ PHÁT TRIỂN SONG PHƯƠNG",
+        "short_name": "Song Phương",
+        "mst": "3603010500",
+        "address": "46/G, Tổ 9, Khu phố 3, Phường Long Hưng, Thành phố Đồng Nai, Việt Nam",
+        "phone": "0963757579", "email": "", "bank_no": "", "bank_name": "",
+        "rep_name": "", "rep_role": "Giám đốc",
+        "logo": "assets/logos/song-phuong.png",
+        "color": (0, 82, 155), "number_prefix": "BG/SP",
+        "title": "BẢNG BÁO GIÁ",
+        "intro": "Song Phương xin báo giá các hạng mục Quý khách yêu cầu như sau:",
+        "validity_days": 20,
+        "delivery": "05 - 07 ngày làm việc kể từ ngày ký xác nhận",
+        "payment": "Thanh toán 100% sau khi giao hàng, nghiệm thu đạt yêu cầu",
+        "closing": "Báo giá trên đã bao gồm chi phí vận chuyển trong nội thành. "
+                   "Hân hạnh được phục vụ Quý khách.",
+    },
+    {
+        "name": "CÔNG TY TNHH IN ẤN & QUẢNG CÁO NGUYỄN HÀ",
+        "short_name": "Nguyễn Hà",
+        "mst": "3603906801",
+        "address": "Số 85, đường N9, khu phố Bình Thành, Phường Trấn Biên, Tỉnh Đồng Nai, Việt Nam",
+        "phone": "0908088962", "email": "", "bank_no": "", "bank_name": "",
+        "rep_name": "", "rep_role": "Giám đốc",
+        "logo": "assets/logos/nguyen-ha.png",
+        "color": (46, 139, 46), "number_prefix": "BG/NH",
+        "title": "BÁO GIÁ IN ẤN & QUẢNG CÁO",
+        "intro": "Nguyễn Hà gửi Quý khách báo giá in ấn các hạng mục sau. "
+                 "Giá đã gồm thiết kế cơ bản và giao hàng tận nơi.",
+        "validity_days": 15,
+        "delivery": "03 - 05 ngày làm việc kể từ ngày duyệt file in",
+        "payment": "Cọc 50% khi duyệt file, thanh toán phần còn lại khi nhận hàng",
+        "closing": "Cảm ơn Quý khách đã quan tâm. Nguyễn Hà sẵn sàng chỉnh sửa mẫu "
+                   "theo yêu cầu của Quý khách.",
+    },
+]
+
 # Công nợ tính tất cả trạng thái trừ Báo giá và Thiết kế
 # (theo yêu cầu của công ty ngày 2026-12-16).
 DEBT_STATUSES = ["Sản xuất", "Giao hàng", "Công nợ", "Hoàn thành"]

@@ -7,7 +7,7 @@ import streamlit as st
 
 from core import db
 from core.config import can
-from core.utils import format_currency, safe_float
+from core.utils import format_currency, safe_float, today_vn
 from views.common import fmt_money
 
 
@@ -93,7 +93,7 @@ def render(ctx):
                 refund = safe_float(record.get("refund"))
                 if db.set_extra_status(record.get("id"), "Đã chi"):
                     logged = db.add_cash_log(
-                        date.today().strftime("%Y-%m-%d"), "Chi", refund, method,
+                        today_vn().strftime("%Y-%m-%d"), "Chi", refund, method,
                         f"Hoàn tiền khách thêm {record.get('customer')}")
                     db.audit(ctx["username"], "Duyệt chi khách thêm",
                              f"{record.get('customer')}: {format_currency(refund)} VNĐ ({method})")

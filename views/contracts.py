@@ -7,7 +7,7 @@ import streamlit as st
 from core import db
 from core.config import can
 from core.docx_gen import build_contract_bundle
-from core.utils import format_currency, parse_date, safe_float
+from core.utils import format_currency, parse_date, safe_float, today_vn
 from views.common import cart_editor, customer_picker, reset_cart, totals_preview
 
 
@@ -41,7 +41,7 @@ def _create(ctx):
     chuc_vu = c1.text_input("Chức vụ người đại diện", key="contract_chucvu",
                             placeholder="Giám đốc")
     email_kh = c2.text_input("Email khách hàng", key="contract_email")
-    ngay_ky = c3.date_input("Ngày ký", value=date.today(), key="contract_date")
+    ngay_ky = c3.date_input("Ngày ký", value=today_vn(), key="contract_date")
 
     st.subheader("Hạng mục hợp đồng")
     items, totals = cart_editor("contract", with_cost=False)
@@ -140,7 +140,7 @@ def _c_data_from_contract(contract):
         "so_hd": contract.get("so_hd", ""),
         "so_bbgn": extra.get("so_bbgn", ""), "so_bbnt": extra.get("so_bbnt", ""),
         "so_dntt": extra.get("so_dntt", ""), "so_bbtl": extra.get("so_bbtl", ""),
-        "ngay_ky": parse_date(contract.get("ngay_ky")) or date.today(),
+        "ngay_ky": parse_date(contract.get("ngay_ky")) or today_vn(),
         "ten_kh": contract.get("khach_hang", ""),
         "dia_chi_kh": extra.get("dia_chi_kh", ""),
         "mst_kh": contract.get("mst", ""),
@@ -266,7 +266,7 @@ def _edit_contract(ctx, contract):
     email_kh = c6.text_input("Email khách hàng", value=str(extra.get("email_kh", "")),
                              key=f"edit_email_{tag}")
     ngay_ky = c7.date_input("Ngày ký",
-                            value=parse_date(contract.get("ngay_ky")) or date.today(),
+                            value=parse_date(contract.get("ngay_ky")) or today_vn(),
                             key=f"edit_date_{tag}")
 
     st.subheader("Hạng mục hợp đồng")

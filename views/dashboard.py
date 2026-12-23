@@ -9,7 +9,7 @@ import streamlit as st
 from core import db
 from core.config import COMMISSION_UNPAID_STATUS, DEBT_STATUSES, can
 from core.docx_gen import build_report_docx
-from core.utils import format_currency, parse_date, safe_float
+from core.utils import format_currency, parse_date, safe_float, today_vn
 from views.common import excel_bytes, fmt_money
 
 CONFIRMED_STATUSES = ["Thiết kế", "Sản xuất", "Giao hàng", "Công nợ", "Hoàn thành"]
@@ -31,7 +31,7 @@ def render(ctx):
     st.header("📊 Tổng quan")
     role = ctx["role"]
     orders = _scope_orders(ctx, db.fetch_orders())
-    today = date.today()
+    today = today_vn()
     month_key = today.strftime("%Y-%m")
 
     confirmed = [o for o in orders if o.get("status") in CONFIRMED_STATUSES]
@@ -246,7 +246,7 @@ def _commission_section(ctx, orders):
             list(df.columns),
             [[format_currency(v) if isinstance(v, (int, float)) else v
               for v in row] for row in df.itertuples(index=False)],
-            subtitle=f"Lọc thanh toán: {pay_filter} | Ngày xuất: {date.today().strftime('%d/%m/%Y')}",
+            subtitle=f"Lọc thanh toán: {pay_filter} | Ngày xuất: {today_vn().strftime('%d/%m/%Y')}",
             footer_line="Tổng kết theo nhân viên: " + "; ".join(
                 f"{r['Nhân viên']}: {format_currency(r['Tổng hoa hồng chưa chi'])} VNĐ "
                 f"({r['Số đơn chưa chi']} đơn)" for r in summary_rows)
@@ -273,7 +273,7 @@ def _commission_section(ctx, orders):
                 for r in chosen_rows:
                     by_staff[r["Nhân viên"]] += r["Hoa hồng"]
                 for staff_name, amount in by_staff.items():
-                    db.add_cash_log(date.today().strftime("%Y-%m-%d"), "Chi", amount,
+                    db.add_cash_log(today_vn().strftime("%Y-%m-%d"), "Chi", amount,
                                     method, f"Chi hoa hồng cho {staff_name} "
                                             f"({len([r for r in chosen_rows if r['Nhân viên'] == staff_name])} đơn)")
             db.audit(ctx["username"], "Chi hoa hồng",

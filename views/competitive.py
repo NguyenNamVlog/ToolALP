@@ -1,8 +1,9 @@
 """Màn hình Báo giá cạnh tranh (chỉ Admin).
 
 Form chính là An Lộc Phát; 2 bản còn lại tự tính đơn giá ×1.1 và ×1.15
-(làm tròn theo độ lớn, tăng dần nghiêm ngặt). Thông tin 2 đơn vị để trống,
-nhập tay mỗi lần và không lưu vào Google Sheets.
+(làm tròn theo độ lớn, tăng dần nghiêm ngặt). Chọn công ty cạnh tranh có sẵn
+(Thiên Minh Phát, Đại Phát Đạt, Song Phương, Nguyễn Hà — kèm logo và phong
+cách trình bày/văn phong riêng) hoặc nhập tay; không lưu vào Google Sheets.
 """
 import io
 import re
@@ -13,10 +14,11 @@ import pandas as pd
 import streamlit as st
 
 from core import db
-from core.config import COMPANY, COMPETITIVE_FACTORS, can
+from core.config import (COMPANY, COMPETITIVE_FACTORS, COMPETITOR_COMPANIES,
+                         ROOT_DIR, can)
 from core.docx_gen import build_quote_docx
 from core.pdf_gen import build_quote_pdf
-from core.utils import competitive_unit_prices, format_currency, remove_accents, safe_float
+from core.utils import competitive_unit_prices, format_currency, remove_accents, safe_float, today_vn
 from views.common import cart_editor, customer_picker, fmt_money, reset_cart
 
 
@@ -38,41 +40,66 @@ def _terms(validity_days, delivery, payment):
 
 
 def _competitor_form(tag, factor):
-    """Form thông tin đơn vị cạnh tranh — để trống, nhập tay mỗi lần."""
-    st.caption(f"Đơn giá tự tính = đơn giá An Lộc Phát × {factor}, làm tròn theo độ lớn. "
-               "Thông tin đơn vị để trống để nhập tay, không lưu lại.")
+    """Chọn công ty cạnh tranh có sẵn (tự điền thông tin + logo + phong cách)
+    hoặc nhập tay. Mọi ô vẫn sửa được trước khi tạo báo giá."""
+    options = [c["short_name"] for c in COMPETITOR_COMPANIES] + ["-- Nhập tay --"]
+    sel = st.selectbox("Chọn công ty báo giá", options, key=f"comp{tag}_company")
+    preset = next((c for c in COMPETITOR_COMPANIES if c["short_name"] == sel), None)
+    base = preset or {}
+    key_tag = f"{tag}_{sel}"
+    st.caption(f"Đơn giá tự tính = đơn giá An Lộc Phát × {factor}, làm tròn theo độ lớn."
+               + (f" Phong cách riêng của {sel}: tiêu đề \"{preset['title']}\", "
+                  "màu và văn phong theo mẫu công ty." if preset else
+                  " Thông tin nhập tay, không lưu lại."))
+    if preset and (ROOT_DIR / preset["logo"]).exists():
+        st.image(str(ROOT_DIR / preset["logo"]), width=110)
     c1, c2 = st.columns(2)
-    name = c1.text_input("Tên đơn vị *", key=f"comp{tag}_name",
-                         placeholder="VD: CÔNG TY TNHH ...")
-    mst = c2.text_input("Mã số thuế", key=f"comp{tag}_mst")
-    address = st.text_input("Địa chỉ", key=f"comp{tag}_address")
+    name = c1.text_input("Tên đơn vị *", value=base.get("name", ""),
+                         key=f"comp{key_tag}_name", placeholder="VD: CÔNG TY TNHH ...")
+    mst = c2.text_input("Mã số thuế", value=base.get("mst", ""), key=f"comp{key_tag}_mst")
+    address = st.text_input("Địa chỉ", value=base.get("address", ""),
+                            key=f"comp{key_tag}_address")
     c3, c4 = st.columns(2)
-    phone = c3.text_input("Điện thoại", key=f"comp{tag}_phone")
-    email = c4.text_input("Email", key=f"comp{tag}_email")
+    phone = c3.text_input("Điện thoại", value=base.get("phone", ""),
+                          key=f"comp{key_tag}_phone")
+    email = c4.text_input("Email", value=base.get("email", ""), key=f"comp{key_tag}_email")
     c5, c6 = st.columns(2)
-    bank_no = c5.text_input("Số tài khoản", key=f"comp{tag}_bank_no")
-    bank_name = c6.text_input("Ngân hàng", key=f"comp{tag}_bank_name")
+    bank_no = c5.text_input("Số tài khoản", value=base.get("bank_no", ""),
+                            key=f"comp{key_tag}_bank_no")
+    bank_name = c6.text_input("Ngân hàng", value=base.get("bank_name", ""),
+                              key=f"comp{key_tag}_bank_name")
     c7, c8 = st.columns(2)
-    rep_name = c7.text_input("Người đại diện", key=f"comp{tag}_rep")
-    rep_role = c8.text_input("Chức vụ", key=f"comp{tag}_role", placeholder="Giám đốc")
+    rep_name = c7.text_input("Người đại diện", value=base.get("rep_name", ""),
+                             key=f"comp{key_tag}_rep")
+    rep_role = c8.text_input("Chức vụ", value=base.get("rep_role", "Giám đốc"),
+                             key=f"comp{key_tag}_role")
+    default_number = (f"{preset['number_prefix']}-{today_vn().strftime('%y%m%d')}"
+                      if preset else "")
     c9, c10, c11 = st.columns(3)
-    number = c9.text_input("Số báo giá", key=f"comp{tag}_number",
-                           placeholder="VD: 012/BG-2026")
-    qdate = c10.date_input("Ngày báo giá", value=date.today(), key=f"comp{tag}_date")
-    validity = c11.number_input("Hiệu lực (ngày)", min_value=1, value=15,
-                                key=f"comp{tag}_validity")
-    delivery = st.text_input("Thời gian giao hàng", key=f"comp{tag}_delivery",
+    number = c9.text_input("Số báo giá", value=default_number,
+                           key=f"comp{key_tag}_number", placeholder="VD: 012/BG-2026")
+    qdate = c10.date_input("Ngày báo giá", value=today_vn(), key=f"comp{key_tag}_date")
+    validity = c11.number_input("Hiệu lực (ngày)", min_value=1,
+                                value=int(base.get("validity_days", 15)),
+                                key=f"comp{key_tag}_validity")
+    delivery = st.text_input("Thời gian giao hàng", value=base.get("delivery", ""),
+                             key=f"comp{key_tag}_delivery",
                              placeholder="VD: 07 - 10 ngày làm việc kể từ ngày xác nhận đơn")
-    payment = st.text_input("Điều khoản thanh toán", key=f"comp{tag}_payment",
+    payment = st.text_input("Điều khoản thanh toán", value=base.get("payment", ""),
+                            key=f"comp{key_tag}_payment",
                             placeholder="VD: Tạm ứng 50%, thanh toán phần còn lại sau nghiệm thu")
     company = {
-        "name": name.strip(), "short_name": name.strip(),
+        "name": name.strip(), "short_name": base.get("short_name", name.strip()),
         "address": address.strip(), "mst": mst.strip(),
         "phone": phone.strip(), "email": email.strip(),
         "bank_no": bank_no.strip(), "bank_name": bank_name.strip(),
         "rep_name": rep_name.strip(), "rep_role": rep_role.strip(),
+        "logo": base.get("logo"), "color": base.get("color"),
+        "closing": base.get("closing"),
     }
     meta = {"number": number.strip(), "date": qdate,
+            "title": base.get("title", "BÁO GIÁ"),
+            "intro": base.get("intro"),
             "terms": _terms(validity, delivery.strip(), payment.strip())}
     return company, meta
 
@@ -151,9 +178,9 @@ def render(ctx):
     with tab_alp:
         c1, c2, c3 = st.columns(3)
         alp_number = c1.text_input(
-            "Số báo giá", value=f"BG/ALP-{date.today().strftime('%y%m%d')}",
+            "Số báo giá", value=f"BG/ALP-{today_vn().strftime('%y%m%d')}",
             key="comp_alp_number")
-        alp_date = c2.date_input("Ngày báo giá", value=date.today(), key="comp_alp_date")
+        alp_date = c2.date_input("Ngày báo giá", value=today_vn(), key="comp_alp_date")
         alp_validity = c3.number_input("Hiệu lực (ngày)", min_value=1, value=15,
                                        key="comp_alp_validity")
         alp_delivery = st.text_input(
@@ -177,24 +204,28 @@ def render(ctx):
             problems.append("thiếu tên đơn vị 2")
         if not company3["name"]:
             problems.append("thiếu tên đơn vị 3")
+        if company2["name"] and company2["name"] == company3["name"]:
+            problems.append("đơn vị 2 và đơn vị 3 đang trùng một công ty")
         if problems:
             st.warning("Chưa tạo được: " + "; ".join(problems) + ".")
             return
 
         alp_intro = f"{COMPANY['short_name']} trân trọng gửi Quý khách báo giá các hạng mục sau:"
         alp_terms = _terms(alp_validity, alp_delivery.strip(), alp_payment.strip())
-        intro2 = f"{company2['name']} trân trọng gửi Quý khách báo giá các hạng mục sau:"
-        intro3 = f"{company3['name']} trân trọng gửi Quý khách báo giá các hạng mục sau:"
+        intro2 = meta2.get("intro") or f"{company2['name']} trân trọng gửi Quý khách báo giá các hạng mục sau:"
+        intro3 = meta3.get("intro") or f"{company3['name']} trân trọng gửi Quý khách báo giá các hạng mục sau:"
         pdf_alp = build_quote_pdf(
             COMPANY, customer, items, number=alp_number.strip(),
             date_str=alp_date.strftime("%d/%m/%Y"), intro=alp_intro,
             terms=alp_terms, show_stamp=True, use_header_image=True)
         pdf_2 = build_quote_pdf(
             company2, customer, comp_items[0], number=meta2["number"],
+            title=meta2.get("title", "BÁO GIÁ"),
             date_str=meta2["date"].strftime("%d/%m/%Y"), intro=intro2,
             terms=meta2["terms"])
         pdf_3 = build_quote_pdf(
             company3, customer, comp_items[1], number=meta3["number"],
+            title=meta3.get("title", "BÁO GIÁ"),
             date_str=meta3["date"].strftime("%d/%m/%Y"), intro=intro3,
             terms=meta3["terms"])
         docx_alp = build_quote_docx(
@@ -202,9 +233,11 @@ def render(ctx):
             date_str=alp_date.strftime("%d/%m/%Y"), intro=alp_intro, terms=alp_terms)
         docx_2 = build_quote_docx(
             company2, customer, comp_items[0], number=meta2["number"],
+            title=meta2.get("title", "BÁO GIÁ"),
             date_str=meta2["date"].strftime("%d/%m/%Y"), intro=intro2, terms=meta2["terms"])
         docx_3 = build_quote_docx(
             company3, customer, comp_items[1], number=meta3["number"],
+            title=meta3.get("title", "BÁO GIÁ"),
             date_str=meta3["date"].strftime("%d/%m/%Y"), intro=intro3, terms=meta3["terms"])
 
         files = [

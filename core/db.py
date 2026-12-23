@@ -20,7 +20,7 @@ import streamlit as st
 from google.oauth2.service_account import Credentials
 
 from core.config import DEFAULT_SHEET_URL
-from core.utils import safe_float
+from core.utils import safe_float, now_vn
 
 ORDERS_HEADERS = ["order_id", "date", "status", "payment_status", "customer", "items", "financial"]
 CUSTOMERS_HEADERS = ["phone", "name", "address", "last_order"]
@@ -92,7 +92,7 @@ def audit(username, action, details=""):
             return
         ws = _worksheet(sh, "AuditLog", AUDIT_HEADERS, create=True)
         ws.append_row([
-            datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            now_vn().strftime("%Y-%m-%d %H:%M:%S"),
             str(username or ""), str(action), str(details or ""),
         ])
     except Exception:
@@ -141,7 +141,7 @@ def save_customer(name, phone, address):
         ws = _worksheet(sh, "Customers", CUSTOMERS_HEADERS, create=True)
         phones = ws.col_values(1)
         if str(phone) not in phones:
-            ws.append_row([str(phone), name, address, datetime.now().strftime("%Y-%m-%d")])
+            ws.append_row([str(phone), name, address, now_vn().strftime("%Y-%m-%d")])
         else:
             r = phones.index(str(phone)) + 1
             ws.batch_update([{"range": f"B{r}:C{r}", "values": [[name, address]]}])
@@ -183,7 +183,7 @@ def gen_order_id(orders=None):
     """Mã đơn tiếp theo dạng NNN/DH.YY, tính từ các đơn cùng năm."""
     if orders is None:
         orders = fetch_orders()
-    year = datetime.now().strftime("%y")
+    year = now_vn().strftime("%y")
     max_num = 0
     for o in orders:
         oid = str(o.get("order_id", "")).strip()
@@ -210,7 +210,7 @@ def add_order(order):
         while oid in existing_ids:
             try:
                 num = int(oid.split("/")[0]) + 1
-                oid = f"{num:03d}/DH.{datetime.now().strftime('%y')}"
+                oid = f"{num:03d}/DH.{now_vn().strftime('%y')}"
             except (ValueError, IndexError):
                 oid = gen_order_id()
                 if oid in existing_ids:
@@ -463,7 +463,7 @@ def next_contract_numbers():
 
     HĐ: N/HĐMB-ALP.YY | BBGN/BBNT/ĐNTT/BBTL tương tự.
     """
-    year = datetime.now().strftime("%y")
+    year = now_vn().strftime("%y")
     max_num = 9
     try:
         sh = _open_sheet()
@@ -506,7 +506,7 @@ def save_contract(data):
             safe_float(data["dot1_amt"]), safe_float(data["dot2_amt"]),
             json.dumps(data["items"], ensure_ascii=False),
             json.dumps(data["extra_info"], ensure_ascii=False),
-            datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            now_vn().strftime("%Y-%m-%d %H:%M:%S"),
             "Đã nhận" if data.get("da_nhan_lai") else "",
         ])
         _clear_cache()

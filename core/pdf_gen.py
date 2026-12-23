@@ -9,21 +9,33 @@ import io
 
 from fpdf import FPDF
 
-from core.config import BUNDLED_FONTS, COMPANY, FONT_PATH, HEADER_IMAGE, LOGO_IMAGE, STAMP_IMAGE
+from core.config import (BUNDLED_FONTS, COMPANY, FONT_PATH, HEADER_IMAGE, LOGO_IMAGE,
+                         ROOT_DIR, STAMP_IMAGE)
 from core.utils import format_currency, read_money_vietnamese, remove_accents, safe_float
 
 _watermark_cache = {}
 
 
-def _logo_watermark():
-    """Bytes PNG logo đã làm mờ để đóng chìm; None nếu không có Logo.png."""
-    if "data" in _watermark_cache:
-        return _watermark_cache["data"]
+def _company_logo(company):
+    """Đường dẫn logo của công ty phát hành (mặc định Logo.png của An Lộc Phát)."""
+    logo = (company or {}).get("logo")
+    if logo:
+        path = ROOT_DIR / logo
+        return path if path.exists() else None
+    return LOGO_IMAGE if LOGO_IMAGE.exists() else None
+
+
+def _logo_watermark(company=None):
+    """Bytes PNG logo công ty đã làm mờ để đóng chìm; None nếu không có logo."""
+    logo_path = _company_logo(company)
+    key = str(logo_path)
+    if key in _watermark_cache:
+        return _watermark_cache[key]
     data = None
-    if LOGO_IMAGE.exists():
+    if logo_path is not None:
         try:
             from PIL import Image
-            img = Image.open(LOGO_IMAGE).convert("RGBA")
+            img = Image.open(logo_path).convert("RGBA")
             alpha = img.getchannel("A").point(lambda a: int(a * 0.13))
             img.putalpha(alpha)
             buffer = io.BytesIO()
@@ -31,7 +43,7 @@ def _logo_watermark():
             data = (buffer.getvalue(), img.width, img.height)
         except Exception:
             data = None
-    _watermark_cache["data"] = data
+    _watermark_cache[key] = data
     return data
 
 DEFAULT_TERMS = [
@@ -75,7 +87,7 @@ class _Doc(FPDF):
 
     def header(self):
         # Logo chìm giữa trang (vẽ trước để nội dung nằm trên)
-        watermark = _logo_watermark()
+        watermark = _logo_watermark(self.company)
         if watermark:
             data, img_w, img_h = watermark
             w = 115
@@ -88,9 +100,10 @@ class _Doc(FPDF):
             return
         # Logo góc trái trên, khối tiêu đề dịch phải cho cân đối, không đè chữ
         text_x, text_w = 10, 190
-        if LOGO_IMAGE.exists():
+        logo_path = _company_logo(c)
+        if logo_path is not None:
             try:
-                self.image(str(LOGO_IMAGE), x=10, y=8, w=24)
+                self.image(str(logo_path), x=10, y=8, w=24)
                 text_x, text_w = 38, 162
             except Exception:
                 pass
@@ -158,7 +171,7 @@ def _customer_block(pdf, customer):
     pdf.ln(2)
 
 
-def _items_table(pdf, items, with_prices=True):
+def _items_table(pdf, items, with_prices=True, color=(31, 78, 120)):
     if with_prices:
         widths = [10, 68, 14, 18, 38, 42]
         headers = ["STT", "Hạng mục", "ĐVT", "SL", "Đơn giá (VNĐ)", "Thành tiền (VNĐ)"]
@@ -168,7 +181,7 @@ def _items_table(pdf, items, with_prices=True):
         headers = ["STT", "Hạng mục", "ĐVT", "SL", "Ghi chú"]
         aligns = ["C", "L", "C", "C", "L"]
 
-    pdf.set_fill_color(31, 78, 120)
+    pdf.set_fill_color(*color)
     pdf.set_text_color(255, 255, 255)
     pdf.set_font(pdf.font_name, "B", 10)
     for w, h, a in zip(widths, headers, aligns):
@@ -203,7 +216,7 @@ def _items_table(pdf, items, with_prices=True):
         pdf.set_xy(x0, y0 + row_h)
 
 
-def _summary_block(pdf, items):
+def _summary_block(pdf, items, color=(31, 78, 120)):
     subtotal, vat_total, grand = _items_totals(items)
     rates = sorted({safe_float(it.get("vat_rate", 0)) for it in items})
     vat_label = "Thuế GTGT"
@@ -220,7 +233,7 @@ def _summary_block(pdf, items):
         pdf.set_x(x_label)
         pdf.set_font(pdf.font_name, "B" if bold else "", 11 if bold else 10.5)
         if bold:
-            pdf.set_fill_color(221, 235, 247)
+            pdf.set_fill_color(*[int(ch + (255 - ch) * 0.82) for ch in color])
         pdf.cell(w_label, 7, pdf.t(label), border=1, align="L", fill=bold)
         pdf.cell(w_val, 7, pdf.t(format_currency(value)), border=1, align="R", fill=bold)
         pdf.ln()
@@ -260,9 +273,12 @@ def build_quote_pdf(company, customer, items, number="", date_str="",
     pdf = _Doc(company, use_header_image=use_header_image)
     pdf.alias_nb_pages()
     pdf.add_page()
+    color = tuple((company or {}).get("color") or (31, 78, 120))
 
     pdf.set_font(pdf.font_name, "B", 18)
+    pdf.set_text_color(*color)
     pdf.cell(0, 10, pdf.t(title), align="C")
+    pdf.set_text_color(0, 0, 0)
     pdf.ln(11)
     pdf.set_font(pdf.font_name, "", 10.5)
     meta = "   |   ".join(filter(None, [
@@ -279,8 +295,8 @@ def build_quote_pdf(company, customer, items, number="", date_str="",
         pdf.mc(0, 6, pdf.t(intro))
         pdf.ln(2)
 
-    _items_table(pdf, items, with_prices=True)
-    _summary_block(pdf, items)
+    _items_table(pdf, items, with_prices=True, color=color)
+    _summary_block(pdf, items, color=color)
 
     terms = DEFAULT_TERMS if terms is None else terms
     if terms:
@@ -292,6 +308,11 @@ def build_quote_pdf(company, customer, items, number="", date_str="",
         for term in terms:
             pdf.mc(0, 5.5, pdf.t(f"- {term}"))
 
+    closing = (company or {}).get("closing")
+    if closing:
+        pdf.ln(2)
+        pdf.set_font(pdf.font_name, "I", 10.5)
+        pdf.mc(0, 6, pdf.t(closing))
     rep = (company or {}).get("rep_name", "")
     _signature_block(pdf, "XÁC NHẬN CỦA KHÁCH HÀNG", "ĐẠI DIỆN ĐƠN VỊ BÁO GIÁ",
                      rep_name=rep, show_stamp=show_stamp)

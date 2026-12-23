@@ -15,7 +15,7 @@ from core.config import (
 )
 from core.docx_gen import build_delivery_docx, build_quote_docx
 from core.pdf_gen import build_delivery_pdf, build_quote_pdf
-from core.utils import format_currency, parse_date, safe_float
+from core.utils import format_currency, parse_date, safe_float, today_vn
 from views.common import cart_editor, excel_bytes, fmt_money, reset_cart
 
 TAB_LABELS = {
@@ -60,7 +60,7 @@ def _filter_bar(orders):
         c3, c4 = st.columns(2)
         use_date = c3.checkbox("Lọc theo ngày", key="ord_use_date")
         date_range = c4.date_input(
-            "Khoảng ngày", value=(date.today() - timedelta(days=90), date.today()),
+            "Khoảng ngày", value=(today_vn() - timedelta(days=90), today_vn()),
             key="ord_dates", disabled=not use_date)
 
     def keep(o):
@@ -184,7 +184,7 @@ def _order_detail(ctx, order):
                         amount = safe_float(fin.get("total_comm"))
                         if db.set_commission_status(oid, "Đã chi"):
                             db.add_cash_log(
-                                date.today().strftime("%Y-%m-%d"), "Chi", amount, "CK",
+                                today_vn().strftime("%Y-%m-%d"), "Chi", amount, "CK",
                                 f"Chi hoa hồng đơn {oid} cho {fin.get('staff', '')}")
                             db.audit(username, "Chi hoa hồng",
                                      f"Đơn {oid}: {format_currency(amount)} VNĐ")
@@ -212,7 +212,7 @@ def _order_detail(ctx, order):
             use_container_width=True, key=f"dl_qdocx_{oid}")
     with b2:
         st.markdown("**In Phiếu Giao**")
-        today_str = date.today().strftime("%d/%m/%Y")
+        today_str = today_vn().strftime("%d/%m/%Y")
         st.download_button("PDF", data=build_delivery_pdf(cust, items, number=oid,
                                                           date_str=today_str),
                            file_name=f"PhieuGiao_{str(oid).replace('/', '-')}.pdf",
@@ -302,7 +302,7 @@ def _collect_payment(ctx, order, debt, status):
                                     new_payment_status=pay_status,
                                     paid_amount=amount)
         logged = db.add_cash_log(
-            date.today().strftime("%Y-%m-%d"), "Thu", amount, method,
+            today_vn().strftime("%Y-%m-%d"), "Thu", amount, method,
             f"Thu tiền đơn {oid} - {cust.get('name', '')}")
         if ok:
             db.audit(ctx["username"], "Thu tiền đơn",

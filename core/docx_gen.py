@@ -15,22 +15,32 @@ from docx.enum.table import WD_TABLE_ALIGNMENT
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
-from docx.shared import Cm, Pt
+from docx.shared import Cm, Pt, RGBColor
 
-from core.config import COMPANY, LETTERHEAD_IMAGE, LOGO_IMAGE
+from core.config import COMPANY, LETTERHEAD_IMAGE, LOGO_IMAGE, ROOT_DIR
 from core.utils import format_currency, read_money_vietnamese, safe_float
 
 
-def _add_watermark(doc):
-    """Logo chìm giữa trang trên mọi trang (nếu có Logo.png cạnh app.py)."""
-    if not LOGO_IMAGE.exists():
+def _company_logo_path(company):
+    logo = (company or {}).get("logo")
+    if logo:
+        path = ROOT_DIR / logo
+        return path if path.exists() else None
+    return LOGO_IMAGE if LOGO_IMAGE.exists() else None
+
+
+def _add_watermark(doc, logo_path=None):
+    """Logo chìm giữa trang trên mọi trang (logo của công ty phát hành)."""
+    if logo_path is None:
+        logo_path = LOGO_IMAGE if LOGO_IMAGE.exists() else None
+    if logo_path is None:
         return
     try:
         section = doc.sections[0]
         header = section.header
         paragraph = header.paragraphs[0]
         run = paragraph.add_run()
-        inline = run.add_picture(str(LOGO_IMAGE), width=Cm(12))
+        inline = run.add_picture(str(logo_path), width=Cm(12))
         inline_el = inline._inline
         # Độ mờ cho ảnh chìm
         blip = inline_el.find('.//' + qn('a:blip'))
@@ -83,7 +93,7 @@ def _add_header_logo(doc):
         pass
 
 
-def _setup_doc():
+def _setup_doc(watermark_logo=None):
     doc = Document()
     for section in doc.sections:
         section.top_margin = Cm(1.5)
@@ -95,7 +105,7 @@ def _setup_doc():
     style.font.size = Pt(13)
     style.paragraph_format.space_after = Pt(3)
     style.paragraph_format.line_spacing = 1.15
-    _add_watermark(doc)
+    _add_watermark(doc, watermark_logo)
     return doc
 
 
@@ -139,7 +149,13 @@ def _buyer_block(doc, d, label="BÊN MUA (BÊN A)"):
     _p(doc, f"Người đại diện: {d.get('nguoi_dd', '')}          Chức vụ: {d.get('chuc_vu', '')}")
 
 
-def _items_table(doc, items, with_price=True):
+def _shade_cell(cell, rgb):
+    shading = OxmlElement('w:shd')
+    shading.set(qn('w:fill'), '%02X%02X%02X' % rgb)
+    cell._tc.get_or_add_tcPr().append(shading)
+
+
+def _items_table(doc, items, with_price=True, color=None):
     if with_price:
         headers = ["STT", "Tên hàng hóa/dịch vụ", "ĐVT", "Số lượng", "Đơn giá", "Thành tiền"]
         widths = [Cm(1.0), Cm(6.0), Cm(1.5), Cm(2.0), Cm(3.0), Cm(3.5)]
@@ -155,6 +171,9 @@ def _items_table(doc, items, with_price=True):
         run = cell.paragraphs[0].add_run(h)
         run.bold = True
         run.font.size = Pt(12)
+        if color:
+            _shade_cell(cell, color)
+            run.font.color.rgb = RGBColor(255, 255, 255)
         cell.paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
     for idx, it in enumerate(items, 1):
         qty, price = safe_float(it.get("qty")), safe_float(it.get("price"))
@@ -661,7 +680,8 @@ def _company_header_docx(doc, company):
             para.alignment = WD_ALIGN_PARAGRAPH.CENTER
             para.paragraph_format.space_after = Pt(0)
 
-    if LOGO_IMAGE.exists():
+    logo_path = _company_logo_path(company)
+    if logo_path is not None:
         table = doc.add_table(rows=1, cols=2)
         table.autofit = False
         table.columns[0].width = Cm(3.2)
@@ -671,7 +691,7 @@ def _company_header_docx(doc, company):
         info_cell.width = Cm(13.8)
         try:
             run = logo_cell.paragraphs[0].add_run()
-            run.add_picture(str(LOGO_IMAGE), width=Cm(2.6))
+            run.add_picture(str(logo_path), width=Cm(2.6))
         except Exception:
             pass
         fill(info_cell, first=True)
@@ -699,9 +719,12 @@ def build_quote_docx(company, customer, items, number="", date_str="",
                      title="BÁO GIÁ", intro=None, terms=None):
     """Bản Word của báo giá — cùng nội dung với bản PDF."""
     from core.pdf_gen import DEFAULT_TERMS
-    doc = _setup_doc()
+    color = tuple(company.get("color") or (31, 78, 120))
+    doc = _setup_doc(watermark_logo=_company_logo_path(company))
     _company_header_docx(doc, company)
-    _p(doc, title, bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, size=18, space_after=0)
+    title_para = _p(doc, title, bold=True, align=WD_ALIGN_PARAGRAPH.CENTER,
+                    size=18, space_after=0)
+    title_para.runs[0].font.color.rgb = RGBColor(*color)
     meta = "   |   ".join(filter(None, [
         f"Số: {number}" if number else "",
         f"Ngày: {date_str}" if date_str else "",
@@ -711,7 +734,7 @@ def build_quote_docx(company, customer, items, number="", date_str="",
     _customer_docx(doc, customer or {})
     if intro:
         _p(doc, intro)
-    _items_table(doc, items, with_price=True)
+    _items_table(doc, items, with_price=True, color=color)
     subtotal = sum(safe_float(it.get("qty")) * safe_float(it.get("price")) for it in items)
     vat_total = sum(safe_float(it.get("qty")) * safe_float(it.get("price"))
                     * safe_float(it.get("vat_rate", 0)) / 100 for it in items)
@@ -726,6 +749,8 @@ def build_quote_docx(company, customer, items, number="", date_str="",
         _p(doc, "Điều khoản:", bold=True)
         for term in terms:
             _p(doc, f"- {term}", size=12)
+    if company.get("closing"):
+        _p(doc, company["closing"], italic=True)
     _signature(doc, "XÁC NHẬN CỦA KHÁCH HÀNG", "ĐẠI DIỆN ĐƠN VỊ BÁO GIÁ",
                right_name=company.get("rep_name", ""))
     buffer = io.BytesIO()

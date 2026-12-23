@@ -7,7 +7,7 @@ from core import db
 from core.config import COMPANY, STAFF_OPTIONS, USERNAME_TO_STAFF, commission_rate
 from core.docx_gen import build_quote_docx
 from core.pdf_gen import build_quote_pdf
-from core.utils import format_currency
+from core.utils import format_currency, today_vn
 from views.common import cart_editor, customer_picker, reset_cart, totals_preview
 
 
@@ -21,7 +21,7 @@ def render(ctx):
     c1, c2 = st.columns(2)
     staff = c1.selectbox("Nhân viên phụ trách", STAFF_OPTIONS,
                          index=STAFF_OPTIONS.index(default_staff))
-    quote_date = c2.date_input("Ngày báo giá", value=date.today())
+    quote_date = c2.date_input("Ngày báo giá", value=today_vn())
 
     st.subheader("Giỏ hàng")
     items, totals = cart_editor("quote", with_cost=True)
