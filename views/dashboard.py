@@ -1,14 +1,15 @@
 """Màn hình Tổng quan: KPI, biểu đồ doanh thu, công nợ, P&L, chi hoa hồng."""
 from collections import defaultdict
-from datetime import date
+from datetime import date, timedelta
 
 import pandas as pd
 import plotly.express as px
 import streamlit as st
 
 from core import db
-from core.config import COMMISSION_UNPAID_STATUS, DEBT_STATUSES, can
-from core.docx_gen import build_report_docx
+from core.config import COMMISSION_UNPAID_STATUS, COMPANY, DEBT_STATUSES, can
+from core.docx_gen import build_debt_letter_docx, build_report_docx
+from core.pdf_gen import build_debt_letter_pdf
 from core.utils import format_currency, parse_date, safe_float, today_vn
 from views.common import excel_bytes, fmt_money
 
@@ -148,6 +149,64 @@ def render(ctx):
             file_name="bao_cao_cong_no.docx",
             mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
             use_container_width=True)
+        # --- Thư xác nhận công nợ theo từng khách ---
+        st.subheader("✉️ Thư xác nhận công nợ theo khách")
+        by_customer = {}
+        for o in debt_orders:
+            name = (o.get("customer") or {}).get("name", "") or "(Chưa có tên)"
+            fin = o.get("financial") or {}
+            by_customer.setdefault(name, []).append({
+                "order_id": o.get("order_id", ""), "date": o.get("date", ""),
+                "status": o.get("status", ""), "total": safe_float(fin.get("total")),
+                "paid": safe_float(fin.get("paid")), "debt": safe_float(fin.get("debt")),
+            })
+        labels = [f"{name} — {format_currency(sum(r['debt'] for r in rows))} VNĐ "
+                  f"({len(rows)} đơn)"
+                  for name, rows in sorted(
+                      by_customer.items(),
+                      key=lambda kv: -sum(r["debt"] for r in kv[1]))]
+        sel = st.selectbox("Chọn khách hàng", labels, key="debt_letter_customer")
+        cust_name = sorted(by_customer.items(),
+                           key=lambda kv: -sum(r["debt"] for r in kv[1]))[
+                               labels.index(sel)][0]
+        cust_rows = by_customer[cust_name]
+        cust_total = sum(r["debt"] for r in cust_rows)
+        lc1, lc2 = st.columns(2)
+        as_of = lc1.date_input("Công nợ tính đến ngày", value=today,
+                               key="debt_letter_as_of")
+        deadline = lc2.date_input("Hạn thanh toán đề nghị",
+                                  value=today + timedelta(days=10),
+                                  key="debt_letter_deadline")
+        as_of_str = as_of.strftime("%d/%m/%Y")
+        deadline_str = deadline.strftime("%d/%m/%Y")
+        from core.utils import remove_accents
+        slug = remove_accents(cust_name).replace(" ", "_")[:40] or "KhachHang"
+        dl1, dl2 = st.columns(2)
+        dl1.download_button(
+            "⬇️ Thư xác nhận công nợ (PDF)",
+            data=build_debt_letter_pdf(cust_name, cust_rows, as_of_str, deadline_str),
+            file_name=f"ThuXacNhanCongNo_{slug}.pdf", mime="application/pdf",
+            use_container_width=True)
+        dl2.download_button(
+            "⬇️ Thư xác nhận công nợ (Word)",
+            data=build_debt_letter_docx(cust_name, cust_rows, as_of_str, deadline_str),
+            file_name=f"ThuXacNhanCongNo_{slug}.docx",
+            mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            use_container_width=True)
+        st.caption("Tin nhắn Zalo copy-dán gửi kèm:")
+        st.code(
+            f"Kính chào Quý khách {cust_name},\n\n"
+            f"An Lộc Phát xin gửi lời cảm ơn Quý khách đã tin tưởng và đồng hành "
+            f"cùng chúng tôi. Để tiện cho việc chốt sổ, chúng tôi xin xác nhận "
+            f"khoản công nợ hiện tại của Quý khách tính đến ngày {as_of_str} là "
+            f"{format_currency(cust_total)} VNĐ (chi tiết các đơn hàng trong thư "
+            f"đính kèm). Quý khách vui lòng kiểm tra giúp, nếu số liệu chưa khớp "
+            f"xin phản hồi lại để hai bên cùng đối chiếu.\n\n"
+            f"Quý khách có thể thanh toán chuyển khoản về: {COMPANY['bank_no']} — "
+            f"{COMPANY['bank_name']} — {COMPANY['name']}, nội dung: "
+            f"{cust_name} thanh toán công nợ, trước ngày {deadline_str}.\n\n"
+            f"Trân trọng,\nAn Lộc Phát — {COMPANY['phone']}",
+            language=None)
     else:
         st.success("Không có công nợ tồn đọng.")
 

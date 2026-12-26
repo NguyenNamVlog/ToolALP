@@ -804,3 +804,55 @@ def build_report_docx(title, headers, rows, subtitle=None, footer_line=None):
     buffer = io.BytesIO()
     doc.save(buffer)
     return buffer.getvalue()
+
+
+def build_debt_letter_docx(customer_name, debt_rows, as_of_str, deadline_str):
+    """Thư xác nhận công nợ theo từng khách (Word, letterhead/logo An Lộc Phát)."""
+    doc = _setup_doc()
+    _company_header_docx(doc, COMPANY)
+    _p(doc, "THƯ XÁC NHẬN CÔNG NỢ", bold=True, align=WD_ALIGN_PARAGRAPH.CENTER,
+       size=17, space_after=6)
+    _p(doc, f"Kính gửi: {customer_name.upper()}", bold=True)
+    _p(doc, f"{COMPANY['name'].title()} (MST: {COMPANY['mst']}; địa chỉ: "
+            f"{COMPANY['address']}) xin gửi bảng đối chiếu công nợ phát sinh từ "
+            f"các đơn hàng giữa hai bên tính đến ngày {as_of_str}.")
+    headers = ["STT", "Mã đơn", "Ngày / Trạng thái", "Tổng tiền", "Đã thu", "Còn nợ"]
+    table = doc.add_table(rows=1, cols=len(headers))
+    table.style = "Table Grid"
+    table.alignment = WD_TABLE_ALIGNMENT.CENTER
+    for i, h in enumerate(headers):
+        cell = table.rows[0].cells[i]
+        run = cell.paragraphs[0].add_run(h)
+        run.bold = True
+        run.font.size = Pt(11)
+        _shade_cell(cell, (31, 78, 120))
+        run.font.color.rgb = RGBColor(255, 255, 255)
+        cell.paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
+    total_debt = 0.0
+    for i, r in enumerate(debt_rows, 1):
+        total_debt += safe_float(r.get("debt"))
+        values = [str(i), str(r.get("order_id", "")),
+                  f"{r.get('date', '')} / {r.get('status', '')}",
+                  format_currency(r.get("total")), format_currency(r.get("paid")),
+                  format_currency(r.get("debt"))]
+        cells = table.add_row().cells
+        for j, v in enumerate(values):
+            run = cells[j].paragraphs[0].add_run(v)
+            run.font.size = Pt(11)
+            if j >= 3:
+                cells[j].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.RIGHT
+    _p(doc, f"TỔNG CÔNG NỢ CÒN PHẢI THANH TOÁN: {format_currency(total_debt)} VNĐ",
+       bold=True)
+    _p(doc, f"Bằng chữ: {read_money_vietnamese(total_debt)}", italic=True)
+    _p(doc, f"Kính đề nghị Quý khách kiểm tra, xác nhận số liệu trên và sắp xếp "
+            f"thanh toán trước ngày {deadline_str} về tài khoản: "
+            f"{COMPANY['bank_no']} — {COMPANY['bank_name']}, chủ tài khoản: "
+            f"{COMPANY['name']}. Nội dung chuyển khoản: {customer_name} thanh toán công nợ.")
+    _p(doc, f"Trường hợp số liệu chưa khớp, Quý khách vui lòng liên hệ "
+            f"{COMPANY['phone']} hoặc {COMPANY['email']} để hai bên đối chiếu lại. "
+            f"Xin chân thành cảm ơn sự hợp tác của Quý khách.")
+    _signature(doc, "XÁC NHẬN CỦA KHÁCH HÀNG", "ĐẠI DIỆN AN LỘC PHÁT",
+               right_name=COMPANY.get("rep_name", ""))
+    buffer = io.BytesIO()
+    doc.save(buffer)
+    return buffer.getvalue()

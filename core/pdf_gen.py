@@ -340,3 +340,60 @@ def build_delivery_pdf(customer, items, number="", date_str=""):
     _signature_block(pdf, "ĐẠI DIỆN BÊN NHẬN", "ĐẠI DIỆN BÊN GIAO",
                      rep_name=COMPANY.get("rep_name", ""), show_stamp=True)
     return bytes(pdf.output())
+
+
+def build_debt_letter_pdf(customer_name, debt_rows, as_of_str, deadline_str):
+    """Thư xác nhận công nợ theo từng khách (PDF, letterhead/logo An Lộc Phát)."""
+    pdf = _Doc(COMPANY, use_header_image=True)
+    pdf.alias_nb_pages()
+    pdf.add_page()
+    pdf.set_font(pdf.font_name, "B", 17)
+    pdf.cell(0, 10, pdf.t("THƯ XÁC NHẬN CÔNG NỢ"), align="C")
+    pdf.ln(12)
+    pdf.set_font(pdf.font_name, "", 11)
+    pdf.mc(0, 6.5, pdf.t(f"Kính gửi: {customer_name.upper()}"))
+    pdf.mc(0, 6.5, pdf.t(
+        f"{COMPANY['name'].title()} (MST: {COMPANY['mst']}; địa chỉ: "
+        f"{COMPANY['address']}) xin gửi bảng đối chiếu công nợ phát sinh từ "
+        f"các đơn hàng giữa hai bên tính đến ngày {as_of_str}."))
+    pdf.ln(2)
+    widths = [12, 30, 62, 32, 27, 27]
+    headers = ["STT", "Mã đơn", "Ngày / Trạng thái", "Tổng tiền", "Đã thu", "Còn nợ"]
+    aligns = ["C", "L", "L", "R", "R", "R"]
+    pdf.set_fill_color(31, 78, 120)
+    pdf.set_text_color(255, 255, 255)
+    pdf.set_font(pdf.font_name, "B", 10)
+    for w, h, a in zip(widths, headers, aligns):
+        pdf.cell(w, 8, pdf.t(h), border=1, align=a, fill=True)
+    pdf.ln()
+    pdf.set_text_color(0, 0, 0)
+    pdf.set_font(pdf.font_name, "", 10)
+    total_debt = 0.0
+    for i, r in enumerate(debt_rows, 1):
+        total_debt += safe_float(r.get("debt"))
+        cells = [str(i), str(r.get("order_id", "")),
+                 f"{r.get('date', '')} / {r.get('status', '')}",
+                 format_currency(r.get("total")), format_currency(r.get("paid")),
+                 format_currency(r.get("debt"))]
+        for w, text, a in zip(widths, cells, aligns):
+            pdf.cell(w, 7.5, pdf.t(text), border=1, align=a)
+        pdf.ln()
+    pdf.set_font(pdf.font_name, "B", 11)
+    pdf.cell(sum(widths[:5]), 8, pdf.t("TỔNG CÔNG NỢ CÒN PHẢI THANH TOÁN:"), border=1, align="R")
+    pdf.cell(widths[5], 8, pdf.t(format_currency(total_debt)), border=1, align="R")
+    pdf.ln(10)
+    pdf.set_font(pdf.font_name, "I", 11)
+    pdf.mc(0, 6.5, pdf.t(f"Bằng chữ: {read_money_vietnamese(total_debt)}"))
+    pdf.set_font(pdf.font_name, "", 11)
+    pdf.mc(0, 6.5, pdf.t(
+        f"Kính đề nghị Quý khách kiểm tra, xác nhận số liệu trên và sắp xếp "
+        f"thanh toán trước ngày {deadline_str} về tài khoản: "
+        f"{COMPANY['bank_no']} — {COMPANY['bank_name']}, chủ tài khoản: "
+        f"{COMPANY['name']}. Nội dung chuyển khoản: {customer_name} thanh toán công nợ."))
+    pdf.mc(0, 6.5, pdf.t(
+        f"Trường hợp số liệu chưa khớp, Quý khách vui lòng liên hệ "
+        f"{COMPANY['phone']} hoặc {COMPANY['email']} để hai bên đối chiếu lại. "
+        f"Xin chân thành cảm ơn sự hợp tác của Quý khách."))
+    _signature_block(pdf, "XÁC NHẬN CỦA KHÁCH HÀNG", "ĐẠI DIỆN AN LỘC PHÁT",
+                     rep_name=COMPANY.get("rep_name", ""), show_stamp=True)
+    return bytes(pdf.output())
